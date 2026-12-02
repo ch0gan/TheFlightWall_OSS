@@ -34,7 +34,6 @@ Run loop:
 #include "core/Settings.h"
 #include "core/ApiCallStats.h"
 #include "config/WiFiConfiguration.h"
-#include "core/AssetUpdater.h"
 #include "core/FirmwareUpdater.h"
 #include "core/HttpJson.h"
 #include "esp_heap_caps.h"
@@ -45,7 +44,6 @@ Run loop:
 #include "adapters/AdsbLolFetcher.h"
 #include "adapters/AeroAPIFetcher.h"
 #include "adapters/AdsbdbFetcher.h"
-#include "adapters/FlightWallServerFetcher.h"
 #include "core/FlightDataFetcher.h"
 #include "core/WebConfigServer.h"
 #include "core/RadioDiag.h"
@@ -61,14 +59,10 @@ Run loop:
 static HttpJson g_http;
 static OpenSkyFetcher g_openSky;
 static FlightRadar24Fetcher g_fr24;
-// Keyless fallback source -- also what the server path itself falls back to
-// when the FlightWall server is unreachable (see FlightDataFetcher).
+// Keyless position source (the default).
 static AdsbLolFetcher g_adsbLol;
 static AeroAPIFetcher g_aeroApi;
 static AdsbdbFetcher g_adsbdb;
-// One HTTP call, display-ready flights -- skips Area-mode enrichment entirely
-// when g_settings.positionSource == PositionSource::FlightWallServer.
-static FlightWallServerFetcher g_server;
 static FlightDataFetcher *g_fetcher = nullptr;
 static Hub75Display g_display;
 static WebConfigServer g_web;
@@ -81,10 +75,6 @@ static bool g_panelOff = false;
 static uint32_t g_lastAutoStateKey = 0;
 static unsigned long g_settingsDirtyMs = 0;
 static unsigned long g_lastLightMs = 0;
-
-// Defined beside setup(), where the boot log prints it; declared here because
-// the check-in document below is built earlier in the file.
-static const char *resetReasonText();
 
 static const char *kMdnsHostname = "flightwall"; // reachable at http://flightwall.local
 static bool g_apMode = false;
@@ -214,8 +204,6 @@ static void useReliableDns();
 static bool beginWifiSta();
 /** Defined below; waits for the association beginWifiSta() started. */
 static bool awaitWifiSta();
-/** Defined below; pulls any logo tile this cycle's flights need. */
-static void fetchMissingLogos();
 
 /**
  * Bring the radio up and START associating. Returns false only when there is
@@ -502,7 +490,6 @@ static void clearStaleFlights(const char *why)
     g_lastFlights.clear();
     g_display.markFlightsUpdated();
     g_display.displayFlights(g_lastFlights);
-    g_web.setServerStale(false); // nothing left on screen to BE stale
 }
 
 static void setManualBrightness(uint8_t v)
@@ -643,13 +630,6 @@ static void applyFetchResult(std::vector<FlightInfo> flights, bool ok, size_t en
             g_consecutiveFailures++;
         Serial.printf("Fetch FAILED (%u consecutive) — keeping last flights\n", (unsigned)g_consecutiveFailures);
         g_web.setLastNote("fetch failed - showing last known");
-        // Deliberately NOT g_web.setServerStale(g_fetcher->lastFetchStale()) here:
-        // a failed cycle's own stale flag is meaningless (fetchServerMode() only
-        // sets it true on a SUCCESSFUL server response), and overwriting it would
-        // desync the pill from _lastNote just above, which deliberately keeps
-        // describing the RETAINED g_lastFlights rather than this cycle's failed
-        // attempt. Leaving _serverStale untouched keeps it doing
-        // the same thing: still describing whichever cycle's data is on screen.
         if (g_lastGoodFetchMs != 0 && (millis() - g_lastGoodFetchMs) > staleWindowMs() && !g_lastFlights.empty())
             clearStaleFlights("Last flights are stale; clearing");
         g_firstFetchDone = true; // so the loop keeps its cadence/backoff rather than hot-looping
@@ -690,9 +670,6 @@ static void applyFetchResult(std::vector<FlightInfo> flights, bool ok, size_t en
             Serial.printf("Empty result (%u of %u) — holding last flights\n",
                           (unsigned)g_consecutiveEmpty, (unsigned)kEmptyConfirmCycles);
             g_web.setLastNote("empty result - holding last known");
-            // Same reasoning as the !ok path above: g_lastFlights (and whatever
-            // staleness applied to it) is unchanged this cycle, so _serverStale
-            // is left alone rather than overwritten with this cycle's own value.
             g_lastRenderMs = millis();
             g_firstFetchDone = true;
             return;
@@ -709,19 +686,13 @@ static void applyFetchResult(std::vector<FlightInfo> flights, bool ok, size_t en
     // a mode switch -- and cost the field its only real use, which is saying
     // what the last fetch actually did.
     g_web.setLastNote("fetch ok");
-    // Only reached when g_lastFlights is about to actually be REPLACED below --
-    // the one point in this function where "this cycle's result" and "what's
-    // now on screen" are the same thing, matching the precedent set by
-    // setLastFetchInfo just above.
-    g_web.setServerStale(g_fetcher->lastFetchStale());
     g_web.setActiveSource(g_fetcher->lastActiveSource());
-    g_web.setSourceFallback(g_fetcher->lastSourceWasFallback());
 
     g_lastFlights = std::move(flights);
     g_lastRadarStates = std::move(radarStates);
 
-    // The device has now proved it can do its job: WiFi associated, the server
-    // answered, flights are in hand. THAT is what cancels the bootloader's
+    // The device has now proved it can do its job: WiFi associated, a flight
+    // source answered, flights are in hand. THAT is what cancels the bootloader's
     // pending rollback -- not merely having reached setup().
     //
     // The distinction is the whole value of rollback. An image that starts,
@@ -733,54 +704,12 @@ static void applyFetchResult(std::vector<FlightInfo> flights, bool ok, size_t en
     // A no-op on a cable-flashed build, which is not pending anything.
     FirmwareUpdater::markRunningImageValid();
 
-    fetchMissingLogos();
     // A fetch always supplies fresh data: force a recompose even if the cycled
     // index is unchanged. The 200ms re-render path deliberately does NOT do this.
     g_display.markFlightsUpdated();
     g_display.displayFlights(g_lastFlights);
     g_lastRenderMs = millis();
     g_firstFetchDone = true;
-}
-
-// Pull any logo tile this cycle's flights need and the device does not have.
-//
-// HERE rather than inside tileFor(): that runs on the render path, and a card
-// must never wait on a network call to draw. By the time this runs the fetch is
-// already done, the flights are in hand, and blocking briefly costs nothing
-// that is on screen.
-//
-// Bounded per cycle. A wall that has just been flashed sees a dozen unfamiliar
-// operators at once, and fetching all of them back to back would stall the loop
-// through the whole carousel -- on a radio this panel already degrades. Two per
-// cycle catches up within a few minutes and is invisible while it does.
-static void fetchMissingLogos()
-{
-    if (g_settings.serverUrl.length() == 0)
-        return; // nothing to fetch from; the built-in tiles are all there is
-
-    const int kMaxPerCycle = 2;
-    int fetched = 0;
-    for (const FlightInfo &f : g_lastFlights)
-    {
-        if (fetched >= kMaxPerCycle)
-            break;
-        if (f.operator_icao.length() == 0)
-            continue;
-        const AssetUpdater::LogoResult r =
-            AssetUpdater::ensureLogo(g_settings.serverUrl, f.operator_icao);
-        if (r == AssetUpdater::LogoResult::Downloaded)
-        {
-            // Replace the cached MISS, or the operator stays logo-less until
-            // that entry happens to be evicted -- which on a quiet carousel
-            // could be a very long time.
-            g_display.reloadTile(f.operator_icao);
-            fetched++;
-        }
-        else if (r == AssetUpdater::LogoResult::Failed)
-        {
-            fetched++; // a failure still costs a request; do not retry in a tight loop
-        }
-    }
 }
 
 // Returns true when loop() should return early because the panel is dark.
@@ -886,7 +815,7 @@ static bool fetchSuppressedWhileDark()
  * ESP_RST_BROWNOUT means the rail sagged: fix the supply, not the code.
  * ESP_RST_PANIC / INT_WDT / TASK_WDT mean the firmware died: a supply is
  * blameless. ESP_RST_POWERON after an unattended drop means it lost power
- * outright. Reported in /api/status and the check-in, so it can be read
+ * outright. Reported in /api/status, so it can be read
  * without a cable -- which matters because a crash takes the cable away too.
  */
 static const char *resetReasonText()
@@ -1006,7 +935,7 @@ void setup()
 
     g_adsbdb.setHttp(&g_http);
     g_aeroApi.setHttp(&g_http);
-    g_fetcher = new FlightDataFetcher(&g_openSky, &g_fr24, &g_aeroApi, &g_adsbdb, &g_adsbLol, &g_server);
+    g_fetcher = new FlightDataFetcher(&g_openSky, &g_fr24, &g_aeroApi, &g_adsbdb, &g_adsbLol);
 
     // Liveness backstop. loopTask runs on core 1, whose idle task arduino does NOT
     // watch, and loopTask isn't auto-subscribed — so today a hung loop() is silent.

@@ -4,12 +4,10 @@
 #include <vector>
 #include "interfaces/BaseStateVectorFetcher.h"
 #include "interfaces/BaseFlightFetcher.h"
-#include "adapters/FlightWallServerFetcher.h"
 #include "models/StateVector.h"
 #include "models/FlightInfo.h"
 #include "utils/CallsignUtils.h"
 #include "utils/LruCache.h"
-#include "utils/ServerBackoff.h"
 
 class FlightDataFetcher
 {
@@ -18,8 +16,7 @@ public:
                       BaseStateVectorFetcher *fr24State,
                       BaseFlightFetcher *aeroApi,
                       BaseFlightFetcher *adsbdb,
-                      BaseStateVectorFetcher *adsbLolState,
-                      FlightWallServerFetcher *server);
+                      BaseStateVectorFetcher *adsbLolState);
 
     // Fetches according to the current tracking mode in g_settings, applies
     // filters, caps to maxFlights, and enriches with friendly names + metrics.
@@ -33,28 +30,13 @@ public:
     // it does not retain heap between cycles.
     size_t fetchFlights(std::vector<FlightInfo> &outFlights, bool &ok);
 
-    // Whether the last fetch's schedule data was flagged stale by the server.
-    // Surfaced in the web UI only — a stale schedule still renders normally.
-    bool lastFetchStale() const { return _lastStale; }
-
     /**
-     * The source that ACTUALLY produced the last flights -- not the configured
-     * one.
-     *
-     * Those diverge routinely and silently. In server mode a failed call falls
-     * back to adsb.lol for that cycle while `positionSource` still reads
-     * "server", so the settings document and the web UI both keep claiming a
-     * source the device is not using. On 2026-08-28 a board spent hours
-     * alternating between the two and the only way to see it was a USB cable
-     * and the serial log.
+     * The source that ACTUALLY produced the last flights, for /api/status.
      *
      * A literal, never freed and never null: every value is a string constant.
      */
     const char *lastActiveSource() const { return _lastSource; }
 
-    /** True when the last fetch used a FALLBACK rather than the configured
-     *  source -- i.e. server mode degraded to adsb.lol for that cycle. */
-    bool lastSourceWasFallback() const { return _lastSourceFallback; }
     WatchBandCounts lastFr24WatchBandCounts() const { return _lastFr24WatchBandCounts; }
     bool fr24WatchBandCountsValid() const { return _fr24WatchBandCountsValid; }
 
@@ -86,19 +68,12 @@ private:
     BaseStateVectorFetcher *_fr24State;
     BaseFlightFetcher *_aeroApi;
     BaseFlightFetcher *_adsbdb;
-    // Keyless fallback source. Doubles as the server path's OWN fallback when the
-    // FlightWall server is unreachable (see fetchServerMode) — that reuse is why
-    // it is looked up directly rather than only through activeStateFetcher().
+    // Keyless source (adsb.lol).
     BaseStateVectorFetcher *_adsbLolState;
-    FlightWallServerFetcher *_server;
 
     // Start of the current fetch cycle, for kEnrichBudgetMs. Set in fetchFlights().
     unsigned long _cycleStartMs = 0;
 
-    // Reset to false at the top of every fetchFlights() call and only ever set true
-    // by a successful, stale-flagged server response — so switching away from
-    // FlightWallServer can't leave a previous cycle's stale flag stuck on.
-    bool _lastStale = false;
     double _nearestWatchDistanceKm = NAN;
     std::vector<StateVector> _radarStates;
     WatchBandCounts _lastFr24WatchBandCounts;
@@ -106,38 +81,12 @@ private:
     // "none" until a fetch succeeds, so the UI can say "unknown" rather than
     // assert a source the device has not actually used yet.
     const char *_lastSource = "none";
-    bool _lastSourceFallback = false;
 
     // Unsigned subtraction, deliberately: it stays correct across the ~49.7-day millis()
     // wrap, where a naive `millis() >= deadline` would not.
     bool withinEnrichBudget() const
     {
         return (millis() - _cycleStartMs) < kEnrichBudgetMs;
-    }
-
-    // Escalating backoff state for the FlightWall-server call, kept HERE rather
-    // than in FlightWallServerFetcher because this is where the fallback
-    // decision already lives (fetchServerMode) -- see utils/ServerBackoff.h for
-    // the schedule and reasoning. _serverConsecutiveFailures resets to 0 on any
-    // successful server response; _serverLastFailureMs is the millis() of the
-    // failure that (re)armed the current backoff window.
-    uint32_t _serverConsecutiveFailures = 0;
-    unsigned long _serverLastFailureMs = 0;
-    // Set once a "backoff is skipping the server" line has been logged for the
-    // CURRENT window, so a long outage logs that transition once rather than on
-    // every skipped cycle. Cleared whenever the window is (re)armed by a new
-    // failure or cleared by a success, so the next window logs again.
-    bool _serverBackoffSkipLogged = false;
-
-    // Same wrap-safe idiom as withinEnrichBudget() just above: unsigned
-    // subtraction against millis() stays correct across the ~49.7-day wrap,
-    // where comparing a stored absolute "retry at" deadline with
-    // `millis() >= retryAt` would not. The actual schedule/decision is the
-    // pure, host-tested shouldSkipServer() in utils/ServerBackoff.h; this
-    // method only supplies the one wrap-sensitive input it needs.
-    bool serverBackoffActive() const
-    {
-        return shouldSkipServer(_serverConsecutiveFailures, millis() - _serverLastFailureMs);
     }
 
     // Per-leg enrichment cache (keyed by callsign, ICAO24 only as a defensive
@@ -177,11 +126,8 @@ private:
     size_t fetchAreaMode(std::vector<StateVector> &outStates,
                          std::vector<FlightInfo> &outFlights,
                          bool &ok);
-    // Pure extraction of fetchAreaMode's former body: identical behaviour, source
-    // now a parameter instead of an internal activeStateFetcher() call. The only
-    // reason this exists is so fetchServerMode's fallback can force adsb.lol for
-    // one cycle without mutating g_settings.positionSource. fetchAreaMode itself
-    // is now just `return fetchAreaModeWith(activeStateFetcher(), ...);`.
+    // The Area-mode pipeline for a given state source and query radius.
+    // fetchAreaMode picks the source and radius, then calls this.
     size_t fetchAreaModeWith(BaseStateVectorFetcher *src,
                              double sourceRadiusKm,
                              std::vector<StateVector> &outStates,
@@ -190,13 +136,6 @@ private:
     size_t fetchFlightsMode(std::vector<FlightInfo> &outFlights, bool &ok);
     // Fills out.lat/lon from the local table, else adsbdb (budgeted, misses remembered).
     void resolveAirport(const String &iata, AirportInfo &out);
-    // One HTTP call to the FlightWall server; fills outFlights directly and skips
-    // Area-mode enrichment entirely. outStates is unused on the happy path but is
-    // threaded through because the failure path falls back into fetchAreaModeWith,
-    // which needs somewhere to put adsb.lol's state vectors.
-    size_t fetchServerMode(std::vector<StateVector> &outStates,
-                           std::vector<FlightInfo> &outFlights,
-                           bool &ok);
 
     void applyLocalIdentity(const String &callsign, FlightInfo &info);
     bool passesAirlineAllowList(const FlightInfo &info);
@@ -206,15 +145,7 @@ private:
     // Single source of truth for is_cargo/is_private plus the hideCargo and
     // airline-allow-list filters — the POSITIVE-signal design documented at its
     // definition. `callsign` is the raw broadcast-style identifier tested for
-    // registration shape: s.callsign in Area mode, or the server's `cs` field
-    // (already living in info.ident by the time this runs) for the server path.
+    // registration shape (s.callsign in Area mode).
     // Returns false when the flight should be dropped.
     bool classifyAndFilter(FlightInfo &info, const String &callsign);
-
-    // Vector-wide entry point for a source that hands back a complete FlightInfo
-    // list with no per-candidate early-return point (the FlightWall server).
-    // Implemented purely in terms of classifyAndFilter so consider() (Area mode)
-    // and this (server mode) can never drift apart into different decisions for
-    // the same input.
-    void applyLocalClassification(std::vector<FlightInfo> &flights);
 };

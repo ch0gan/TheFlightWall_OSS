@@ -148,7 +148,6 @@ void test_position_source_roundtrip()
         {"opensky", PositionSource::OpenSky},
         {"fr24", PositionSource::FlightRadar24},
         {"adsblol", PositionSource::AdsbLol},
-        {"server", PositionSource::FlightWallServer},
     };
     for (const auto &c : cases)
     {
@@ -165,36 +164,26 @@ void test_position_source_roundtrip()
 
 // An unrecognised string must fall back to the named OpenSky enumerator, not to
 // "whatever value happens to be 0" (they are the same value today, but only one
-// of those is a real guarantee). Starting from FlightWallServer -- a non-zero,
+// of those is a real guarantee). Starting from FlightRadar24 -- a non-zero,
 // non-default source -- means a fallback that just leaves positionSource
 // untouched would also fail this, not only one that lands on the wrong enumerator.
 void test_position_source_unknown_falls_back_to_opensky()
 {
     g_settings.seedDefaults();
-    g_settings.positionSource = PositionSource::FlightWallServer;
+    g_settings.positionSource = PositionSource::FlightRadar24;
     TEST_ASSERT_TRUE(g_settings.fromJson(String("{\"api\":{\"positionSource\":\"bogus\"}}")));
     TEST_ASSERT_EQUAL((int)PositionSource::OpenSky, (int)g_settings.positionSource);
 }
 
-// serverUrl is normalised on load: no trailing slash, however many were sent,
-// down to and including a URL that is nothing else.
-void test_server_url_trailing_slash_normalized()
+// The FlightWall server source was removed. A saved "server" value must load
+// as adsb.lol (what the server path fell back to), and save back as "adsblol".
+void test_position_source_server_migrates_to_adsblol()
 {
     g_settings.seedDefaults();
-    TEST_ASSERT_TRUE(g_settings.fromJson(String("{\"api\":{\"serverUrl\":\"https://example.com/flightwall/\"}}")));
-    TEST_ASSERT_TRUE(g_settings.serverUrl == "https://example.com/flightwall");
-
-    // Multiple trailing slashes are all stripped, not just the outermost one.
-    TEST_ASSERT_TRUE(g_settings.fromJson(String("{\"api\":{\"serverUrl\":\"https://example.com///\"}}")));
-    TEST_ASSERT_TRUE(g_settings.serverUrl == "https://example.com");
-
-    // Nothing but slashes must reduce to empty, not underflow/loop forever.
-    TEST_ASSERT_TRUE(g_settings.fromJson(String("{\"api\":{\"serverUrl\":\"///\"}}")));
-    TEST_ASSERT_TRUE(g_settings.serverUrl == "");
-
-    // No trailing slash: left alone.
-    TEST_ASSERT_TRUE(g_settings.fromJson(String("{\"api\":{\"serverUrl\":\"https://example.com\"}}")));
-    TEST_ASSERT_TRUE(g_settings.serverUrl == "https://example.com");
+    g_settings.positionSource = PositionSource::FlightRadar24;
+    TEST_ASSERT_TRUE(g_settings.fromJson(String("{\"api\":{\"positionSource\":\"server\"}}")));
+    TEST_ASSERT_EQUAL((int)PositionSource::AdsbLol, (int)g_settings.positionSource);
+    TEST_ASSERT_TRUE(g_settings.toJson().indexOf("\"positionSource\":\"adsblol\"") >= 0);
 }
 
 // ---- redacted settings projection ------------------------------------------
@@ -261,7 +250,7 @@ void test_nonempty_secret_replaces()
 // ---- AirportInfo::displayCode ----------------------------------------------
 
 // The rule three consumers used to re-derive, one of them wrongly. The case
-// that mattered is the third: a server- or FR24-sourced flight carries IATA
+// that mattered is the third: an FR24-sourced flight carries IATA
 // only, and reading code_icao alone made the panel drop the route line
 // entirely.
 void test_airport_display_code()
@@ -275,7 +264,7 @@ void test_airport_display_code()
     icaoOnly.code_icao = "KJFK";
     TEST_ASSERT_TRUE(icaoOnly.displayCode() == "KJFK"); // falls back
 
-    AirportInfo iataOnly; // what the server and FR24 paths actually produce
+    AirportInfo iataOnly; // what the FR24 path actually produces
     iataOnly.code_iata = "JFK";
     TEST_ASSERT_TRUE(iataOnly.displayCode() == "JFK");
 
@@ -286,18 +275,16 @@ void test_airport_display_code()
 // ---- seedDefaults ---------------------------------------------------------
 
 // The `erase` command's contract. seedDefaults() used to be a hand-maintained
-// second copy of ~30 field assignments, and it had silently omitted serverUrl
-// and positionSource -- so "reset to defaults" left a bad server URL in place
-// and wrote it back, useless exactly when a bad server URL is what you are
-// escaping. Dirty EVERY field this test can reach, then assert the reset really
-// resets, rather than spot-checking the ones that happened to be listed.
+// second copy of ~30 field assignments, and it had silently omitted
+// positionSource -- so "reset to defaults" left the old value in place and
+// wrote it back. Dirty EVERY field this test can reach, then assert the reset
+// really resets, rather than spot-checking the ones that happened to be listed.
 void test_seed_defaults_resets_every_field()
 {
     g_settings.seedDefaults();
 
-    // The two the old implementation forgot.
-    g_settings.serverUrl = "https://stale.example";
-    g_settings.positionSource = PositionSource::FlightWallServer;
+    // The one the old implementation forgot.
+    g_settings.positionSource = PositionSource::FlightRadar24;
     // A spread across every other group, including nested structs.
     g_settings.centerLat = 1.0;
     g_settings.centerLon = 2.0;
@@ -314,8 +301,7 @@ void test_seed_defaults_resets_every_field()
 
     g_settings.seedDefaults();
 
-    TEST_ASSERT_TRUE(g_settings.serverUrl == "");
-    TEST_ASSERT_EQUAL((int)PositionSource::OpenSky, (int)g_settings.positionSource);
+    TEST_ASSERT_EQUAL((int)PositionSource::AdsbLol, (int)g_settings.positionSource);
     TEST_ASSERT_EQUAL((int)TrackingMode::Area, (int)g_settings.mode);
     TEST_ASSERT_TRUE(g_settings.lightSensorEnabled);
     TEST_ASSERT_TRUE(g_settings.buttonsEnabled);
@@ -351,7 +337,6 @@ void test_seed_defaults_matches_config_constants()
     TEST_ASSERT_EQUAL_DOUBLE(fresh.centerLat, g_settings.centerLat);
     TEST_ASSERT_EQUAL_DOUBLE(fresh.centerLon, g_settings.centerLon);
     TEST_ASSERT_EQUAL((int)fresh.positionSource, (int)g_settings.positionSource);
-    TEST_ASSERT_TRUE(fresh.serverUrl == g_settings.serverUrl);
 }
 
 // ---- runner ---------------------------------------------------------------
@@ -368,7 +353,7 @@ void setup()
     RUN_TEST(test_settings_roundtrip);
     RUN_TEST(test_position_source_roundtrip);
     RUN_TEST(test_position_source_unknown_falls_back_to_opensky);
-    RUN_TEST(test_server_url_trailing_slash_normalized);
+    RUN_TEST(test_position_source_server_migrates_to_adsblol);
     RUN_TEST(test_public_json_omits_secrets);
     RUN_TEST(test_persisted_json_still_carries_secrets);
     RUN_TEST(test_empty_secret_does_not_wipe_a_stored_one);

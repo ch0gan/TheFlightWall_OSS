@@ -53,18 +53,9 @@ public:
     // Note only. The flight COUNT is no longer pushed: it is derived from the
     // same vector /api/flights serialises, so the two cannot disagree.
     void setLastNote(const String &note);
-    /** The same string /api/status reports, so the remote check-in describes
-     * the wall identically to the LAN page rather than approximately. */
     const String &lastNote() const { return _lastNote; }
-    // FlightDataFetcher::lastFetchStale() from the most recent cycle: the
-    // FlightWall server served schedule or position data from cache after a
-    // provider failure. Flights still render normally either way -- this is
-    // surfaced only so the web UI can show it, not to change any behavior.
-    void setServerStale(bool stale) { _serverStale = stale; }
-    /** The source that actually produced the last flights; see
-     *  FlightDataFetcher::lastActiveSource() for why it is not `positionSource`. */
+    /** The source that actually produced the last flights. */
     void setActiveSource(const String &src) { _activeSource = src; }
-    void setSourceFallback(bool f) { _sourceFallback = f; }
     void setFr24WatchCounts(bool valid, uint32_t inner, uint32_t middle, uint32_t outer)
     {
       _fr24WatchCountsValid = valid;
@@ -96,14 +87,9 @@ public:
         _lightDark = dark;
     }
 
-    // Read back for the remote check-in, which reports the same values
-    // /api/status serves so the remote page and the LAN page describe the
-    // wall identically rather than approximately.
     int lightLevel() const { return _lightLevel; }
     bool lightDark() const { return _lightDark; }
     const String &activeSource() const { return _activeSource; }
-    bool sourceFallback() const { return _sourceFallback; }
-    bool serverStale() const { return _serverStale; }
 
     // Why the last over-the-air update did not happen. Empty when none has
     // been attempted since boot, or when one succeeded (success reboots, so it
@@ -135,9 +121,7 @@ private:
     const std::vector<FlightInfo> *_flights = nullptr;
     const std::vector<StateVector> *_radarStates = nullptr;
     String _lastNote;
-    bool _serverStale = false;
     String _activeSource;
-    bool _sourceFallback = false;
     bool _fr24WatchCountsValid = false;
     uint32_t _fr24WatchInnerCount = 0;
     uint32_t _fr24WatchMiddleCount = 0;

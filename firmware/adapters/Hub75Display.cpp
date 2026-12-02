@@ -313,16 +313,6 @@ void Hub75Display::buildFlightLines(const FlightInfo &f, std::vector<String> &ou
             outLines.push_back(origin + ">" + dest);
     }
 
-    // Rendered VERBATIM. eta_text is the server's pre-rounded string -- 5 min
-    // under an hour, 10 over, "LANDING" inside 30nm -- and that rounding is
-    // the honesty policy: the model cannot know about vectoring, holds or
-    // taxi-in. Re-deriving a string from eta_minutes here would give a second
-    // implementation that could disagree with the server's for the same
-    // flight. Empty for every OpenSky/adsb.lol flight and any server flight
-    // with no destination, so this adds nothing for them.
-    if (L.showEta && f.eta_text.length())
-        outLines.push_back(f.eta_text);
-
     if (L.showAircraft)
     {
         String type = f.aircraft_code;
@@ -560,45 +550,8 @@ int16_t Hub75Display::fitLines(std::vector<String> &lines, int maxCols, int avai
     return (int16_t)(n * charHeight + (n - 1) * lineSpacing);
 }
 
-// Where the TRACKED label starts, right-aligned inside the border, or -1 when
-// this panel is too narrow to carry it. displayMiniCard calls this BEFORE it
-// lays out its top line so the airline name can stop short of the label rather
-// than running underneath it; drawTrackedChrome then draws at the same x.
-//
-// The label is deliberately the full word rather than an abbreviation: it is
-// the only thing on the panel that says WHY this card looks different, and a
-// wall display is read from across a room, where "TRK" is a guess.
-int16_t Hub75Display::trackedLabelX() const
-{
-    // ONLY the Mini layout. It is the one that reserves columns for this (see
-    // displayMiniCard), and the others actively collide: the Stacked card
-    // centres a 32px logo at the very top, so a label right-aligned there
-    // would be drawn straight across it. Gated on the same predicate the
-    // dispatcher selects the layout with, so the two cannot drift into
-    // disagreeing about which card is on screen. Those panels still get the
-    // border, which is what says "tracked"; only the word is dropped.
-    if (!usesMiniCard())
-        return -1;
-    const int16_t w = (int16_t)(TRACKED_LABEL_LEN * 6); // 6px advance per glyph
-    // Glyphs are 5px in a 6px cell, so ending the last cell at _matrixWidth-1 lights up to x=126.
-    const int16_t x = (int16_t)(_matrixWidth - w);
-    return x >= 0 ? x : (int16_t)-1;
-}
-
 /**
- * The green a tracked card is marked with -- the filled part of the progress
- * bar, and the ETA text above it.
- *
- * ONE definition for both, deliberately. The bar and the ETA are two readings
- * of the same clock (see FlightInfo::progress_pct), and drawing them in two
- * greens that were separately chosen is how they stop looking like one fact
- * and start looking like two unrelated ones. If this changes, both change.
- *
- * Not full 0,255,0, on the theory that a saturated primary blooms on a HUB75
- * panel and a bar this thin has no width to spare. Seen on the wall now and
- * not objected to -- unlike the track beside it, which had to change, and the
- * height, which did too. If it ever does read muddy, or dim against the white
- * border, this is the knob.
+ * The filled part of the route progress bar (user-configurable color).
  */
 static inline uint16_t progressGreen()
 {
@@ -631,101 +584,20 @@ static inline uint16_t progressTrack() { return rgb565(42, 42, 42); }
  * reads as a hairline -- ambiguous with the border a few pixels below it, and
  * hard to judge the length of from across a room, which is the only distance
  * this display is ever read from. Two rows is still a bar rather than a block,
- * and it costs a row the layouts already had spare (see trackedProgressRow).
+ * and it costs a row the layouts already had spare (see progressBarRow).
  */
 static const int16_t kProgressBarH = 2;
 
-// A 1px white border around the whole panel, plus TRACKED in the top-right.
-//
-// Drawn LAST, over the finished card, which is the opposite of the amber bar
-// this replaces: a bar only had to survive in the margin, whereas a border has
-// to close. A border with a gap in it does not read as a border at all, it
-// reads as a rendering fault -- so where a glyph reaches the outermost column
-// the border wins, costing that glyph one pixel of its edge. Nothing in the
-// Mini layout gets that close (its logo starts at x=2, its metric rows at x=1,
-// and its text stops well inside the last column), so on the 128x64 wall this
-// costs nothing at all.
-//
-// This is the whole marker now: a dead-reckoned position is no longer drawn
-// differently from an observed one. That was a deliberate call -- see
-// HANDOFF.md. `pos_src` is untouched on the wire and still visible in
-// /api/flights and on the server's watched-flights page.
-void Hub75Display::drawTrackedChrome(const FlightInfo &f)
-{
-    const uint16_t white = rgb565(255, 255, 255);
-    _canvas->drawRect(0, 0, _matrixWidth, _matrixHeight, white);
-
-    // y=1 clears the border's own top row. The label and the airline name share
-    // rows 4-7 but never a column: at 128px the name is cut to 7 chars, ending
-    // at x=80, and the label starts at x=86.
-    const int16_t x = trackedLabelX();
-    if (x >= 0 && !g_settings.layout.showRadar)
-        drawTextLine(x, 1, String(TRACKED_LABEL), white);
-
-    drawProgressBar(f);
-}
-
 // The TOP row of the progress bar, which then occupies kProgressBarH rows
-// ending just above the border.
+// ending just above the bottom edge.
 //
-// -1 on a panel under 16px high. Those run displayTextOnlyCard, whose text
-// already fills the full inner height and overlaps the border -- a bar there
-// would be drawn straight through a line of glyphs, and on a panel that short
-// a two-pixel fraction is not readable anyway. Every layout above that size
-// has the gap: the Mini card's last metric row ends at y=59 of 64 (leaving
-// 60-62 inside the border), and the SideBySide card centres at most three 8px
-// lines in 32, ending at y=28.
-//
-// displayStackedCard is the one layout that does NOT have the gap for free --
-// its text is centred in whatever is left below a 32px logo and reaches y=62 --
-// so it subtracts these rows from its own available height. See there.
-int16_t Hub75Display::trackedProgressRow() const
+// -1 on a panel under 16px high: a two-pixel fraction is not readable there,
+// and the text-only card already fills the full height.
+int16_t Hub75Display::progressBarRow() const
 {
     if (_matrixHeight < 16)
         return -1;
     return (int16_t)(_matrixHeight - 1 - kProgressBarH);
-}
-
-bool Hub75Display::hasProgressBar(const FlightInfo &f) const
-{
-    return f.pinned && g_settings.layout.showProgressBar && renderable(f.progress_pct) &&
-           trackedProgressRow() >= 0 && _matrixWidth >= 8;
-}
-
-// A 2px horizontal bar: grey track for the whole journey, green for the part
-// already flown. fillRect rather than two drawFastHLine calls -- same pixels,
-// and the height stops being something two call sites have to agree about.
-void Hub75Display::drawProgressBar(const FlightInfo &f)
-{
-    if (!hasProgressBar(f))
-        return;
-
-    const int16_t y = trackedProgressRow();
-    const int16_t w = (int16_t)(_matrixWidth - 2);
-
-    _canvas->fillRect(1, y, w, kProgressBarH, progressTrack());
-
-    // Clamping, rounding and the two never-quite-there rules all live in
-    // utils/ProgressBar.h, host-tested. They read as fussy for a bar this
-    // size, but one of them (the upper clamp) is what keeps a malformed wire
-    // value from drawing past the end of the canvas.
-    const int filled = progressFillPixels(f.progress_pct, w);
-    if (filled > 0)
-        _canvas->fillRect(1, y, (int16_t)filled, kProgressBarH, progressGreen());
-}
-
-/**
- * The colour this card's ETA text takes: the progress green when there is a
- * bar under it, the ordinary text colour otherwise.
- *
- * Gated on the BAR, not merely on `pinned`. The green says "this reading and
- * that bar are the same clock" -- with no bar there is nothing for it to
- * match, and a lone green string on a card reads as a warning or a state,
- * which is a meaning nobody intended.
- */
-uint16_t Hub75Display::etaColorFor(const FlightInfo &f)
-{
-    return hasProgressBar(f) ? progressGreen() : textColor();
 }
 
 void Hub75Display::stopOutput()
@@ -761,12 +633,6 @@ void Hub75Display::displayFlightCard(const FlightInfo &f, const std::vector<Flig
         displaySideBySideCard(f); // wide & short (128x32, 160x32, 64x32)
     else
         displayStackedCard(f); // square / tall (64x64)
-
-    // After the layout, never inside one: every card shape gets the same
-    // marker, including displayTextOnlyCard, which the old bar missed entirely
-    // because it lived in drawLogoOrBadge and that layout never calls it.
-    if (f.pinned)
-        drawTrackedChrome(f);
 }
 
 // 5x5 radar sprites, centered on the aircraft's pixel. Each shape has a
@@ -1125,16 +991,6 @@ void Hub75Display::displayMiniCard(const FlightInfo &f, const std::vector<Flight
     if (L0.showRadar)
         drawMiniRadar(radarX, 1, f, flights);
 
-    // The TRACKED label shares the first line's row, so on a tracked card the
-    // airline name gets only the columns left of it (14 -> 7 at 128px wide).
-    // Only the AIRLINE line is shortened: route and aircraft sit on rows the
-    // label does not occupy and keep the full width. A negative result means
-    // the label leaves no usable columns at all, in which case the name is
-    // dropped rather than drawn as a stub -- the label still says what the card
-    // is, which is the more useful of the two in that space.
-    const int16_t labelX = f.pinned ? trackedLabelX() : (int16_t)-1;
-    const int topColsAirline = labelX < 0 ? topCols : (labelX - 2 - tx) / 6;
-
     String airline = f.airline_display_name_full.length() ? f.airline_display_name_full
                      : (f.operator_iata.length() ? f.operator_iata
                         : (f.operator_icao.length() ? f.operator_icao : f.operator_code));
@@ -1149,12 +1005,11 @@ void Hub75Display::displayMiniCard(const FlightInfo &f, const std::vector<Flight
         airline = stripAirlineWords(airline);
 
     // "Dst" labels the center distance on the row below it, right-aligned to it.
-    // Not on tracked cards: TRACKED owns that corner.
     const String dist = L0.showDistance ? miniDistance(f.distance_km) : String();
     const bool showDist = !L0.showRadar && dist.length() &&
                           (int)(route.length() + 1 + dist.length()) <= topCols;
-    int topColsAirlineFit = topColsAirline;
-    if (showDist && labelX < 0)
+    int topColsAirlineFit = topCols;
+    if (showDist)
     {
         const int16_t labelXDist = (int16_t)(_matrixWidth - 3 * 6);
         topColsAirlineFit = (labelXDist - 2 - tx) / 6;
@@ -1195,47 +1050,20 @@ void Hub75Display::displayMiniCard(const FlightInfo &f, const std::vector<Flight
         return r;
     };
     // Row 2 is filled from an ORDERED candidate list against the column
-    // budget, not from a chain of mutually-exclusive branches.
-    //
-    // It used to be a chain: Trk, then exactly ONE of ETA / flight number / Vr.
-    // The width reasoning behind that was sound -- "Trk:230deg"(10) plus
-    // "ETA:LANDING"(11) is 22 against botCols' 21 at 128px, so all three really
-    // cannot share the row -- but the cost was that a card showing "lands in
-    // 7h10" could never also say WHICH flight lands then, and that is the pair
-    // a viewer most wants together. The old comment here anticipated this and
-    // named the fix; joinWithinColumns() is it.
-    //
-    // Order below IS priority. ETA and the flight number lead because they
-    // answer "what is this and when does it get there"; heading and vertical
-    // rate are ambient detail that can be dropped when the row is tight. At
-    // 128px the leading pair costs at most "ETA:LANDING"(11) + " " +
-    // "SWA1234"(7) = 19 of 21, so Trk correctly gives way -- while a wider
-    // panel has room for it and will show it.
-    //
-    // A candidate that does not fit is skipped rather than truncated, and
-    // skipping it does not block a shorter later one, so Trk giving way to
-    // "Vr:0" is expected behaviour.
+    // budget (joinWithinColumns). Order below IS priority: the flight number
+    // leads; heading and vertical rate are ambient detail that can be dropped
+    // when the row is tight. A candidate that does not fit is skipped rather
+    // than truncated, and skipping it does not block a shorter later one.
     auto buildRow2 = [&](bool unit)
     {
         std::vector<String> cands;
-        const bool haveEta = L.showEta && f.eta_text.length();
-        if (haveEta)
-            cands.push_back("ETA:" + f.eta_text);
         if (L.flightNumberOverVr)
         {
             const String flt = f.ident.length() ? f.ident : f.ident_icao;
             if (flt.length())
                 cands.push_back(flt);
         }
-        // Heading is a FALLBACK for the ETA, not an addition to it -- offered
-        // only when there is no ETA to show. Leaving this to the width budget
-        // instead would be subtly wrong: a short ETA and a short callsign
-        // ("ETA:~1h AA1", 11 of 21 columns) leave room for "Trk:230", so
-        // heading would appear on some cards and not others for no reason a
-        // viewer could see. "Where is it pointing" is the consolation for not
-        // knowing "when does it arrive", and once the arrival IS known the
-        // heading is the less interesting of the two.
-        if (L.showHeading && !haveEta)
+        if (L.showHeading)
         {
             const String t = miniTrk(f.heading_deg, unit);
             if (t.length())
@@ -1263,16 +1091,7 @@ void Hub75Display::displayMiniCard(const FlightInfo &f, const std::vector<Flight
     if ((int)row2.length() > botCols)
         row2 = buildRow2(false);
 
-    // Last-resort clamp, not the normal path: every OTHER value composed above
-    // is a formatted number with an inherently bounded width (a heading is
-    // always <=3 digits, etc.), so the unit-drop fallback alone has always been
-    // enough. eta_text is the first piece of this row that is an arbitrary
-    // STRING from the wire with no length cap between the server and here --
-    // fine for any real eta_text (worst realistic case computed above still
-    // fits after the fallback), but a malformed value must not be able to push
-    // text off the edge of the panel. truncateToColumns() is already a no-op
-    // when the row fits (same unconditional-call style as the topCols lines
-    // above), so this changes nothing in the normal case.
+    // Last-resort clamp, not the normal path: a no-op when the row fits.
     row1 = truncateToColumns(row1, botCols);
     row2 = truncateToColumns(row2, botCols);
 
@@ -1283,44 +1102,15 @@ void Hub75Display::displayMiniCard(const FlightInfo &f, const std::vector<Flight
         by += 12;
     }
     if (row2.length())
-    {
-        // Only the ETA takes the progress green; whatever shares the row with
-        // it stays the ordinary colour. Split on the row that was actually
-        // composed rather than on the candidate list, because joinWithinColumns
-        // may have dropped the ETA for width and truncateToColumns may have cut
-        // it -- reconstructing "ETA:" + eta_text here would then colour a
-        // stretch of the row that does not say what we think it says.
-        //
-        // ETA is always the FIRST candidate (see buildRow2), so when it is on
-        // the row at all it starts at column 0, and the separator is a single
-        // space that no eta_text of the server's contains ("~1h10", "LANDING").
-        // The 6px fixed-width font makes the rest pure arithmetic.
-        const uint16_t etaColor = etaColorFor(f);
-        const int sep = (etaColor != color && row2.startsWith("ETA:")) ? row2.indexOf(' ') : -2;
-        if (sep == -2)
-        {
-            drawTextLine(1, by, row2, color);
-        }
-        else if (sep < 0)
-        {
-            drawTextLine(1, by, row2, etaColor); // the ETA is the whole row
-        }
-        else
-        {
-            drawTextLine(1, by, row2.substring(0, sep), etaColor);
-            drawTextLine((int16_t)(1 + sep * 6), by, row2.substring(sep), color);
-        }
-    }
+        drawTextLine(1, by, row2, color);
 
     // Route bar: share of the great-circle origin->destination distance already flown.
-    // Tracked cards draw their own (schedule-based) bar in drawTrackedChrome.
     const double routePct = routeProgressPct(f.origin.lat, f.origin.lon,
                                              f.destination.lat, f.destination.lon,
                                              f.lat, f.lon);
-    if (!hasProgressBar(f) && g_settings.layout.showProgressBar && std::isfinite(routePct) &&
-        trackedProgressRow() >= 0)
+    if (g_settings.layout.showProgressBar && std::isfinite(routePct) && progressBarRow() >= 0)
     {
-        const int16_t y = trackedProgressRow();
+        const int16_t y = progressBarRow();
         const int16_t w = (int16_t)(_matrixWidth - 2);
         _canvas->fillRect(1, y, w, kProgressBarH, progressTrack());
         const int filled = progressFillPixels(routePct, w);
@@ -1352,14 +1142,9 @@ void Hub75Display::displaySideBySideCard(const FlightInfo &f)
 
     const int16_t totalH = fitLines(lines, maxCols, _matrixHeight);
     int16_t y = (_matrixHeight - totalH) / 2;
-    const uint16_t etaColor = etaColorFor(f);
     for (const String &ln : lines)
     {
-        // buildFlightLines pushes eta_text as a line of its own and verbatim,
-        // so identity with the source string is an exact test -- no parsing,
-        // and no risk of colouring the aircraft type because it happened to
-        // look like a duration.
-        drawTextLine(tx, y, ln, ln == f.eta_text ? etaColor : color);
+        drawTextLine(tx, y, ln, color);
         y += 9;
     }
 }
@@ -1383,22 +1168,14 @@ void Hub75Display::displayStackedCard(const FlightInfo &f)
     if (lines.empty())
         lines.push_back(f.ident.length() ? f.ident : String("?"));
 
-    // The one layout whose text reaches the bottom border: three 8px lines
-    // centred below a 32px logo end at y=62 on a 64x64 panel, which is exactly
-    // the row trackedProgressRow() wants. Give the bar its row back BEFORE
-    // fitting, so the text re-centres around it rather than being drawn
-    // through. Costs nothing when there is no bar, and nothing on the layouts
-    // that already had the gap.
-    const int barRows = hasProgressBar(f) ? kProgressBarH + 1 : 0;
-    const int availH = _matrixHeight - textTop - barRows;
+    const int availH = _matrixHeight - textTop;
     const int16_t totalH = fitLines(lines, maxCols, availH);
     int16_t y = textTop + (availH - totalH) / 2;
-    const uint16_t etaColor = etaColorFor(f);
     for (const String &ln : lines)
     {
         // Center each line horizontally.
         const int16_t x = (_matrixWidth - (int)ln.length() * 6) / 2;
-        drawTextLine(x < 0 ? 0 : x, y, ln, ln == f.eta_text ? etaColor : color);
+        drawTextLine(x < 0 ? 0 : x, y, ln, color);
         y += 9;
     }
 }
@@ -1761,8 +1538,8 @@ void Hub75Display::drawRadarScreen(uint8_t style)
     _canvas->drawPixel(cx, cy + 1, centerColor);
 
     // ---- Aircraft ----
-    // Only Area mode has radar positions; in Flights mode, and under the
-    // FlightWall server source, the list is empty and the scope stays clear.
+    // Only Area mode has radar positions; in Flights mode the list is empty
+    // and the scope stays clear.
     struct Blip
     {
         double km;

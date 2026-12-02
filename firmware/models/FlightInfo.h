@@ -32,14 +32,8 @@ struct FlightInfo
     // AeroAPI last_position in Flights mode).
     //
     // ONE encoding of absence, the one utils/ServerJson.h documents and
-    // test_serverjson.cpp pins: NAN for numerics, empty String for text. There
-    // used to be a `has_metrics` bool alongside it, whose comment claimed it
-    // "gates rendering" -- it did not. No render site ever read it; every one
-    // gates on NAN. Its sole reader wrapped five guards that each already tested
-    // !isnan, and it was set inconsistently besides (AeroAPI set it for
-    // altitude/speed/heading but not for vertical rate, while the server path
-    // set it unconditionally for every flight including ones where every numeric
-    // was NAN). An outer gate that carries no information the inner guards lack.
+    // test_serverjson.cpp pins: NAN for numerics, empty String for text. Every
+    // render site gates on NAN.
     double altitude_ft = NAN;       // barometric/geo altitude in feet
     double groundspeed_kt = NAN;    // ground speed in knots
     double heading_deg = NAN;       // track/heading in degrees from north
@@ -47,40 +41,7 @@ struct FlightInfo
     bool is_helicopter = false;     // from ADS-B emitter category (rotorcraft)
     bool is_private = false;        // positive signal: no operator + registration-shaped callsign
     bool is_cargo = false;          // operator_icao is a known freight operator
-    // Server-pinned tracked flight: always shown, ahead of overhead traffic.
-    bool pinned = false;
-    // Position is a schedule projection, not an observed fix. Rendered
-    // differently so the panel never asserts a position nobody measured.
-    bool position_estimated = false;
     double distance_km = NAN;       // distance from configured center (Area mode)
-    double lat = NAN;               // aircraft position (Area mode); NAN on the server path
+    double lat = NAN;               // aircraft position (Area mode)
     double lon = NAN;
-
-    // Time remaining to destination. NAN = unknown, and unknown renders blank.
-    //
-    // Computed, not scheduled: the server models the last 60nm at a nominal
-    // 200kt rather than at the aircraft's current groundspeed, because a naive
-    // distance/groundspeed runs optimistic by a near-constant ~10 minutes at
-    // any cruise range. It cannot know about vectoring, holds or taxi-in, so it
-    // is good to roughly +/-5 min enroute and vaguer near the end.
-    double eta_minutes = NAN;
-    // Pre-rounded display string from the server: "~25m", "~1h10", or "LANDING"
-    // inside 30nm. Rendered VERBATIM -- the rounding is the honesty policy, and
-    // re-deriving it on device would let the two drift apart.
-    String eta_text;
-
-    // How far through the journey, 0-100. NAN = unknown, and unknown draws no
-    // bar at all rather than an empty one.
-    //
-    // TRACKED CARDS ONLY, and NAN on every other flight by construction -- the
-    // server sends `prog` only on a pinned card, because only a tracked entry
-    // has a departure time to measure from (see src/tracked/serve.ts). An
-    // aircraft that merely passed overhead has an arrival estimate and no
-    // start, so there is no fraction to draw and no bar is drawn.
-    //
-    // Scheduled, not observed: it is elapsed fraction of the published block,
-    // the same clock eta_text is rounded from. The two are deliberately the
-    // same source so the bar and the words can never contradict each other,
-    // which is also why the panel renders them in the same colour.
-    double progress_pct = NAN;
 };

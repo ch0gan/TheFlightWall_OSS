@@ -1,15 +1,10 @@
 /*
-Purpose: Apply a signed firmware image fetched from the FlightWall server.
+Purpose: Apply a signed firmware image uploaded through the web UI, and manage
+the bootloader's rollback check for any newly installed image.
 
-Phase 3 of docs/superpowers/specs/2026-08-25-server-delivered-assets-design.md.
-
-THE SIGNATURE IS THE TRUST DECISION, not the transport. This device fetches over
-TLS it does not verify, and pinning a CA was rejected for firmware: the server
-sits behind Cloudflare, so the certificate chain belongs to someone else and
-rotates, and a pin that stops matching leaves a device that can no longer
-update -- with the fix only deliverable by update. ECDSA P-256 over the image's
-SHA-256 removes the transport from the question entirely. A hostile network can
-serve any bytes it likes; without the private key it cannot make them boot.
+THE SIGNATURE IS THE TRUST DECISION, not the transport. ECDSA P-256 over the
+image's SHA-256 decides whether uploaded bytes may boot; without the private
+key, nobody can make them run.
 
 NOTHING IS MADE BOOTABLE BEFORE IT IS VERIFIED. The image streams into the
 INACTIVE OTA slot -- which is exactly what that slot is for, and costs nothing
@@ -57,9 +52,8 @@ namespace FirmwareUpdater
      * The build target this image was compiled for: "matrixportal_s3",
      * "esp32s3" or "esp32dev".
      *
-     * WHY THE OTA PATH NEEDS THIS. There is ONE firmware slot on the server and
-     * the device verifies only the SIGNATURE -- which proves the image is
-     * authentic, not that it is meant for this board. A correctly signed
+     * WHY THE OTA PATH NEEDS THIS. The device verifies the SIGNATURE -- which
+     * proves the image is authentic, not that it is meant for this board. A correctly signed
      * MatrixPortal image installed on a DevKit is a boot loop: different pin
      * map, qio_qspi against the N16R8's octal PSRAM (platformio.ini: "qio_opi
      * on this board leaves the PSRAM uninitialised and it boot-loops"), and a
@@ -73,33 +67,12 @@ namespace FirmwareUpdater
      */
     const char *buildTarget();
 
-    struct Available
-    {
-        bool ok = false;
-        String version;   // what the server offers
-        String sha256;    // expected hash of the image
-        size_t size = 0;
-        String sigB64;    // base64 DER ECDSA signature over that hash
-        String target;    // the board the offered image was built for
-        String error;
-    };
-
-    /** Read the firmware entry from the server's asset manifest. */
-    Available check(const String &serverUrl);
-
     struct ApplyResult
     {
         bool ok = false;
         String error;
     };
 
-    /**
-     * Download, verify and stage the image, then reboot into it.
-     *
-     * Returns only on FAILURE -- success reboots the device, so a caller that
-     * gets a value back is looking at an error every time.
-     */
-    ApplyResult apply(const String &serverUrl, const Available &a);
     bool beginLocalUpload(const uint8_t *signature, size_t signatureSize,
                           const String &target, size_t imageSize, String &error);
     size_t writeLocalUpload(const uint8_t *data, size_t size);

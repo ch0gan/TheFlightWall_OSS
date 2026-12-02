@@ -57,7 +57,6 @@ static const char *positionSourceToString(PositionSource s)
     {
     case PositionSource::FlightRadar24:    return "fr24";
     case PositionSource::AdsbLol:          return "adsblol";
-    case PositionSource::FlightWallServer: return "server";
     case PositionSource::OpenSky:          return "opensky";
     }
     return "opensky";
@@ -67,7 +66,9 @@ static PositionSource positionSourceFromString(const String &s)
 {
     if (s == "fr24")    return PositionSource::FlightRadar24;
     if (s == "adsblol") return PositionSource::AdsbLol;
-    if (s == "server")  return PositionSource::FlightWallServer;
+    // The FlightWall server source was removed. It fell back to adsb.lol
+    // whenever the server was unreachable, so adsb.lol is the closest match.
+    if (s == "server")  return PositionSource::AdsbLol;
     return PositionSource::OpenSky;
 }
 
@@ -99,10 +100,9 @@ void Settings::seedDefaults()
     // the omission class is unrepresentable rather than merely absent today.
     //
     // This replaces a hand-maintained second copy of ~30 defaults that had
-    // already failed twice: it never assigned serverUrl or positionSource at all,
-    // so the documented `erase` ("reset to defaults") left a bad server URL in
-    // place and wrote it back -- useless precisely when a bad server URL is what
-    // you are trying to escape -- and its centerLat/centerLon disagreed with
+    // already failed twice: it never assigned positionSource at all, so the
+    // documented `erase` ("reset to defaults") left the old value in place and
+    // wrote it back, and its centerLat/centerLon disagreed with
     // Settings.h's, so which "default location" you got depended on which of the
     // begin() paths had run.
     //
@@ -224,16 +224,13 @@ String Settings::serialize(bool redactSecrets) const
     {
         api["openSkyClientSecretSet"] = openSkyClientSecret.length() > 0;
         api["aeroApiKeySet"] = aeroApiKey.length() > 0;
-        api["controlTokenSet"] = controlToken.length() > 0;
     }
     else
     {
         api["openSkyClientSecret"] = openSkyClientSecret;
         api["aeroApiKey"] = aeroApiKey;
-        api["controlToken"] = controlToken;
     }
     api["positionSource"] = positionSourceToString(positionSource);
-    api["serverUrl"] = serverUrl;
     api["enrichmentSource"] = (enrichmentSource == EnrichmentSource::AeroApi) ? "aeroapi"
                               : (enrichmentSource == EnrichmentSource::Off) ? "off"
                                                                             : "adsbdb";
@@ -298,7 +295,6 @@ String Settings::serialize(bool redactSecrets) const
     lay["showSpeed"] = layout.showSpeed;
     lay["showHeading"] = layout.showHeading;
     lay["showVerticalRate"] = layout.showVerticalRate;
-    lay["showEta"] = layout.showEta;
     lay["showDistance"] = layout.showDistance;
     lay["showRadar"] = layout.showRadar;
     lay["showProgressBar"] = layout.showProgressBar;
@@ -396,22 +392,8 @@ bool Settings::fromJson(const String &in)
             openSkyClientSecret = api["openSkyClientSecret"].as<String>();
         if (api.containsKey("aeroApiKey") && api["aeroApiKey"].as<String>().length())
             aeroApiKey = api["aeroApiKey"].as<String>();
-        // Empty means "unchanged", exactly as for the secrets above -- a page
-        // that cannot read the value back must not be able to clear it by
-        // posting what it read.
-        if (api.containsKey("controlToken") && api["controlToken"].as<String>().length())
-            controlToken = api["controlToken"].as<String>();
         if (api.containsKey("positionSource"))
             positionSource = positionSourceFromString(api["positionSource"].as<String>());
-        if (api.containsKey("serverUrl"))
-        {
-            serverUrl = api["serverUrl"].as<String>();
-            serverUrl.trim();
-            // A trailing slash would produce "...//v1/flights". Normalise once
-            // here rather than defensively at the call site.
-            while (serverUrl.endsWith("/"))
-                serverUrl.remove(serverUrl.length() - 1);
-        }
         if (api.containsKey("enrichmentSource"))
         {
             String s = api["enrichmentSource"].as<String>();
@@ -541,7 +523,6 @@ bool Settings::fromJson(const String &in)
         layout.showSpeed = lay["showSpeed"] | layout.showSpeed;
         layout.showHeading = lay["showHeading"] | layout.showHeading;
         layout.showVerticalRate = lay["showVerticalRate"] | layout.showVerticalRate;
-        layout.showEta = lay["showEta"] | layout.showEta;
         layout.showDistance = lay["showDistance"] | layout.showDistance;
         layout.showRadar = lay["showRadar"] | layout.showRadar;
         layout.showProgressBar = lay["showProgressBar"] | layout.showProgressBar;

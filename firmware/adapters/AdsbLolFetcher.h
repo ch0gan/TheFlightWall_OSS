@@ -11,8 +11,7 @@ state feed. Aircraft type is keyed by ICAO24 — the airframe — which is why i
 was already the one reliable enrichment field; getting it inline costs nothing
 in accuracy and one connection less per flight.
 
-What it does NOT carry is a route. Routes still come from the enrichment source,
-or from the FlightWall server when that is selected.
+What it does NOT carry is a route. Routes still come from the enrichment source.
 
 Transport discipline mirrors OpenSkyFetcher: its own WiFiClientSecure with a
 BOUNDED handshake, so a stalled TLS negotiation fails fast instead of parking

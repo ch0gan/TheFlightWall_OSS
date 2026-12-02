@@ -136,33 +136,11 @@ private:
     void drawTextLine(int16_t x, int16_t y, const String &text, uint16_t color);
     String truncateToColumns(const String &text, int maxColumns);
 
-    // The tracked-flight marker: a 1px white border round the whole panel with
-    // TRACKED in the top-right. The length is stated rather than measured
-    // because it is needed for LAYOUT, in displayMiniCard, before anything is
-    // drawn -- sizeof-1 keeps the two from drifting if the word ever changes.
-    static constexpr const char *TRACKED_LABEL = "TRACKED";
-    static constexpr size_t TRACKED_LABEL_LEN = sizeof("TRACKED") - 1;
-    // Which layout displayFlightCard will pick, as a predicate: the tracked
-    // label needs the answer BEFORE the card is drawn, and a second copy of
-    // the test is how the label ends up on a card that never reserved room.
+    // Which layout displayFlightCard will pick, as a predicate.
     bool usesMiniCard() const { return _matrixHeight >= 48 && _matrixWidth >= 96; }
-    int16_t trackedLabelX() const;
-    // The row a tracked card's progress bar occupies, or -1 when this panel
-    // has no room for one. Public to the class rather than local to
-    // drawTrackedChrome because displayStackedCard has to reserve the row
-    // BEFORE it lays out its text -- the same reason trackedLabelX exists.
-    int16_t trackedProgressRow() const;
-    // Whether THIS card will actually get a bar: a row to draw it on, and a
-    // progress value to draw. One predicate, so the layout that reserves the
-    // row and the chrome that fills it cannot disagree about whether it is
-    // there -- a reserved-but-unused row is a wasted pixel, and the reverse is
-    // a bar drawn through the bottom line of text.
-    bool hasProgressBar(const FlightInfo &f) const;
-    void drawProgressBar(const FlightInfo &f);
-    // The ETA's colour on this card: progress green when a bar is under it,
-    // the ordinary text colour otherwise.
-    uint16_t etaColorFor(const FlightInfo &f);
-    void drawTrackedChrome(const FlightInfo &f);
+    // The row the route progress bar occupies, or -1 when this panel has no
+    // room for one.
+    int16_t progressBarRow() const;
     void buildFlightLines(const FlightInfo &f, std::vector<String> &outLines, bool includeAirline);
     void displayFlightCard(const FlightInfo &f, const std::vector<FlightInfo> &flights); // picks layout
     void displayMiniCard(const FlightInfo &f, const std::vector<FlightInfo> &flights);

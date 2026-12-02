@@ -6,7 +6,7 @@ struct AirportInfo
 {
     String code_icao;
     String code_iata;
-    double lat = NAN; // NAN when the source carries no coordinates (adsbdb does; hexdb/FR24/server do not)
+    double lat = NAN; // NAN when the source carries no coordinates (adsbdb does; hexdb/FR24 do not)
     double lon = NAN;
 
     /**
@@ -15,10 +15,9 @@ struct AirportInfo
      * This used to be a comment ("preferred for display") that three consumers
      * re-implemented independently, and one of them got it wrong:
      * Hub75Display::buildFlightLines read code_icao ALONE. Producers make that
-     * fatal rather than merely inconsistent -- FlightWallServerFetcher and the
-     * Flightradar24 inline path both set code_iata and NEVER code_icao, because
-     * neither wire format carries ICAO at all. So on those sources both strings
-     * were empty, `origin.length() || dest.length()` was false, and the route
+     * fatal rather than merely inconsistent -- the Flightradar24 inline path
+     * sets code_iata and NEVER code_icao, because its wire format carries no
+     * ICAO at all. So on that source both strings were empty, `origin.length() || dest.length()` was false, and the route
      * line was silently dropped from the card.
      *
      * WebConfigServer carries a comment recording that this exact bug was found

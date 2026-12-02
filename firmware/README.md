@@ -3,12 +3,12 @@
 This is a high-level overview of the firmware that powers TheFlightWall on ESP32.
 
 ### What it does
-- **Configures itself over the web** — a built-in `WebServer` + single-page UI (served from LittleFS) replaces the mobile app. WiFi, API keys, location, filters (including an airline allow-list and an airline ignore list), layout, and schedule are all runtime settings persisted on the device. A FlightWall server's page carries the same controls minus WiFi, applied through the check-in (`core/ControlClient`), and the device page in turn drives the server's watched flights and airline names from the browser.
+- **Configures itself over the web** — a built-in `WebServer` + single-page UI (served from LittleFS) replaces the mobile app. WiFi, API keys, location, filters (including an airline allow-list and an airline ignore list), layout, and schedule are all runtime settings persisted on the device.
 - **Two tracking modes**:
-  - *Area* — a selectable position source (OpenSky `states/all`, Flightradar24, or keyless adsb.lol) filtered by location/radius; live metrics come from the ADS-B state vector. A self-hosted **FlightWall server** is the fourth option and works differently: it returns a display-ready flight list directly — metrics, route, airline name and ETA already resolved, no `StateVector` involved — in one call, and falls back to adsb.lol (state-vector metrics, no route/ETA) if unreachable. See `docs/data-sources.md`.
+  - *Area* — a selectable position source (OpenSky `states/all`, Flightradar24, or keyless adsb.lol) filtered by location/radius; live metrics come from the ADS-B state vector. adsb.lol is the default because it needs no key.
   - *Flights* — a user list of idents/callsigns/tails looked up directly via AeroAPI; metrics from `last_position`.
 - **Enrich flights** (airline / route / aircraft type) from a selectable source: **adsbdb.com** (free, no key — default), **AeroAPI** (paid; usable as primary or as a backup that only fires when adsbdb misses), or off. adsbdb provides the airline name and route, with a hexdb.io fallback; the aircraft field shows the ICAO type code. Results are cached per flight leg to minimize requests.
-- **Render** a Mini-style flight card — airline logo tile on the left, then a configurable set of fields (flight #, route, ETA, aircraft, altitude, speed, heading, vertical rate) on the right — on a **HUB75 RGB LED matrix**, cycling up to N flights. ETA only ever appears for FlightWall-server flights with a resolved destination. Logos load from `data/logos/<ICAO>.rgb565`; airlines without a tile get a brand-style code badge.
+- **Render** a Mini-style flight card — airline logo tile on the left, then a configurable set of fields (flight #, route, aircraft, altitude, speed, heading, vertical rate) on the right — on a **HUB75 RGB LED matrix**, cycling up to N flights. Logos load from `data/logos/<ICAO>.rgb565`; airlines without a tile get a brand-style code badge.
 - **Brightness scheduling** — day/night brightness using NTP time.
 - **WiFi provisioning** — falls back to a `FlightWall-Setup` access point with a captive portal when no credentials are saved.
 
@@ -19,7 +19,6 @@ This is a high-level overview of the firmware that powers TheFlightWall on ESP32
 - **core/FlightDataFetcher**: Orchestrates both tracking modes; applies filters + the maxFlights cap; merges metrics; enriches names.
 - **adapters/OpenSkyFetcher**: Queries OpenSky states/all with OAuth; parses and filters by geo. Reads credentials from runtime settings.
 - **adapters/AdsbLolFetcher**: Keyless position source backed by adsb.lol; fills aircraft type, registration, and a precomputed distance/bearing inline, so it replaces the per-flight aircraft lookup as well as the state feed. No route — enrichment still runs on top of it.
-- **adapters/FlightWallServerFetcher**: One GET to a self-hosted FlightWall server; fills a display-ready `FlightInfo` list directly (route, airline name, ETA already computed), skipping Area-mode enrichment entirely. Falls back to `AdsbLolFetcher` for the cycle if the server is unreachable.
 - **adapters/AeroAPIFetcher**: Retrieves flight details + last-position metrics by ident via AeroAPI.
 - **adapters/AdsbdbFetcher**: Free enrichment via adsbdb.com (airline name + route by callsign, ICAO aircraft type by ICAO24), with a hexdb.io fallback.
 - **adapters/Hub75Display**: Composes each frame into a `GFXcanvas16`, blits to the HUB75 panel, and draws the Mini-style logo + layout card; cycles flights; runtime brightness/color/geometry.

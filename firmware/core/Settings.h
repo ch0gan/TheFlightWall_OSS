@@ -25,7 +25,7 @@ Flow:
 // Secrets.h -- so a field added to this struct is in the reset path
 // automatically. It used to be a hand-maintained second copy in Settings.cpp,
 // which had already drifted (centerLat/centerLon said San Francisco here and
-// JFK there) and had silently omitted serverUrl and positionSource entirely.
+// JFK there) and had silently omitted positionSource entirely.
 // Name the config constant rather than restating its value: a literal here is
 // how that drift starts.
 //
@@ -72,10 +72,8 @@ enum class PositionSource : uint8_t
                        // precomputed distance/bearing inline, so it replaces the
                        // per-flight aircraft lookup as well as the position feed.
                        // Carries NO route -- enrichment still runs for that.
-    FlightWallServer = 3, // the FlightWall server does the fetching, joining and
-                          // ETA maths and returns a display-ready list. One HTTP
-                          // call per cycle instead of up to 1 + 2*maxFlights.
-                          // Needs serverUrl; falls back to AdsbLol if unreachable.
+    // 3 was the FlightWall server, which has been removed. Settings that still
+    // say "server" load as AdsbLol (see positionSourceFromString).
 };
 
 enum class LightSensorType : uint8_t
@@ -101,7 +99,6 @@ struct DisplayLayout
     bool showSpeed = true;         // "451kt"
     bool showHeading = true;       // "HDG 094"
     bool showVerticalRate = true;  // "+1200fpm"
-    bool showEta = true;           // "~1h05" / "LANDING"
     bool showDistance = true;      // "Dst" + distance from the configured center
     bool showRadar = false;        // 32x32 radar in the Mini card's Dst slot
     bool showProgressBar = true;   // route/trip progress bar along the bottom
@@ -126,8 +123,7 @@ struct AircraftFilters
     // The allow-list says "only these"; this says "everything except these",
     // which is the question a business-jet operator overhead actually raises
     // (NetJets flies airline-format callsigns, EJA123, so the general-aviation
-    // rule never touches it). A pinned, server-watched flight is exempt -- see
-    // FlightDataFetcher::classifyAndFilter.
+    // rule never touches it). See FlightDataFetcher::classifyAndFilter.
     std::vector<String> airlineDenyList;
 };
 
@@ -154,29 +150,11 @@ struct Settings
     String openSkyClientId;
     String openSkyClientSecret;
     String aeroApiKey;
-    // Shared secret for the server's remote-control routes. Empty disables the
-    // feature on this device: it never checks in, which is the same
-    // inert-rather-than-broken posture the server takes without CONTROL_TOKEN.
-    // Treated as a SECRET everywhere the other four are -- redacted from
-    // /api/settings, and an empty value on write means "unchanged".
-    String controlToken;
-    // Base URL of the FlightWall server, e.g. "https://flightwall.example.workers.dev".
-    // Stored without a trailing slash (normalised on load). Empty means the
-    // server source is unusable and the fetcher falls back to AdsbLol.
-    //
-    // DEFAULTED, with positionSource below, so a freshly flashed board reaches
-    // the server without being configured by hand. A device that comes up on
-    // OpenSky instead is not merely different, it is the HEAVY path: 1 + up to
-    // 2*maxFlights TLS connections per cycle against this source's one. On a
-    // board whose radio has repeatedly proven marginal, defaulting to the cheap
-    // path is worth more than defaulting to the neutral one.
-    String serverUrl = "https://flightwall.tinkerex.com";
 
     // ---- Position source (Area mode) ----
-    // Pairs with serverUrl above. Safe as a default because it degrades rather
-    // than fails: FlightDataFetcher::fetchServerMode falls back to AdsbLol on
-    // any failure, so a device that cannot reach the server still shows flights.
-    PositionSource positionSource = PositionSource::FlightWallServer;
+    // adsb.lol by default: it needs no account or key, so a freshly flashed
+    // board shows flights without any configuration.
+    PositionSource positionSource = PositionSource::AdsbLol;
 
     // ---- Flight enrichment (route/airline/aircraft) ----
     EnrichmentSource enrichmentSource = EnrichmentSource::Adsbdb;

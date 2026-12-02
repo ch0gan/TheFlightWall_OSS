@@ -68,15 +68,11 @@
   .logo-name { min-width:0; overflow-wrap:anywhere; font-size:13px; }
   .logo-code { display:block; color:var(--muted); font:11px ui-monospace,Consolas,monospace; }
   .panel-screen { position:relative; width:min(100%,var(--screen-max-width)); aspect-ratio:var(--panel-width) / var(--panel-height); overflow:hidden; container-type:inline-size; background:#000; color:var(--panel-text); font-family:ui-monospace,Consolas,monospace; }
-  .panel-screen.tracked { box-shadow:inset 0 0 0 var(--panel-border) #fff; }
-  .panel-screen.text:not(.tracked) { box-shadow:inset 0 0 0 var(--panel-border) var(--panel-text); }
+  .panel-screen.text { box-shadow:inset 0 0 0 var(--panel-border) var(--panel-text); }
   .panel-mark { position:relative; display:grid; place-items:center; flex:none; overflow:hidden; aspect-ratio:1; background:var(--operator-accent); color:#fff; font-size:var(--mark-font); line-height:1; font-weight:700; }
   .panel-badge { position:relative; z-index:0; }
   .panel-logo-image { position:absolute; z-index:1; inset:0; display:none; width:100%; height:100%; image-rendering:pixelated; }
   .panel-text { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:clip; color:var(--panel-text); font-size:var(--pixel-font); line-height:var(--pixel-line); }
-  .panel-text.panel-eta { color:var(--panel-progress); }
-  .panel-progress { position:absolute; left:1%; right:1%; bottom:2%; height:var(--progress-height); background:#2a2a2a; }
-  .panel-progress-fill { height:100%; background:var(--panel-progress); }
   .panel-mini-top { position:absolute; top:6.25%; left:1.5625%; right:1.5625%; height:var(--mini-top-height); display:flex; gap:3.2258%; }
   .panel-mini-top.radar-on .panel-mini-copy { flex:none; width:41.1%; }
   .panel-mini-top.radar-on.no-logo .panel-mini-copy { width:67%; }
@@ -84,10 +80,8 @@
   .panel-mini-mark { position:relative; top:var(--mini-logo-nudge); width:var(--mini-logo-width); height:100%; flex:0 0 var(--mini-logo-width); }
   .panel-mini-copy { display:flex; min-width:0; flex:1; flex-direction:column; justify-content:space-between; overflow:hidden; }
   .panel-mini-copy .panel-text { flex:none; }
-  .panel-mini-airline.tracked-name { flex:none; }
   .panel-mini-route { display:flex; justify-content:space-between; gap:1%; }
   .panel-mini-distance { flex:none; }
-  .panel-mini-label { position:absolute; top:0; right:1%; max-width:36%; overflow:hidden; background:#000; font-size:var(--small-font); line-height:1; }
   .panel-mini-dst { position:absolute; top:0; right:2%; font-size:var(--small-font); line-height:1; }
   .panel-mini-metric { position:absolute; left:1%; right:1%; overflow:hidden; white-space:nowrap; font-size:var(--pixel-font); line-height:var(--pixel-line); }
   .panel-mini-row-one { top:62.5%; }
@@ -211,18 +205,13 @@
     </div>
     <span class="check"><input type="checkbox" id="excludeOnGround"><label>Hide aircraft on the ground</label></span>
     <span class="check"><input type="checkbox" id="showGeneralAviation"><label>Show general aviation / private flights</label></span>
-    <small class="help">Unchecked hides them on <b>every</b> position source — anything whose callsign isn't airline-format (a tail number like N172SP, or a non-airline callsign). Checked, they fill whatever slots airliners leave over. A flight you're watching from the FlightWall server is always shown either way: you asked for that one by name.</small>
+    <small class="help">Unchecked hides them on <b>every</b> position source — anything whose callsign isn't airline-format (a tail number like N172SP, or a non-airline callsign). Checked, they fill whatever slots airliners leave over.</small>
     <span class="check"><input type="checkbox" id="hideCargo"><label>Hide cargo / freight flights</label></span>
     <label>Airline allow-list (comma separated ICAO/IATA, blank = all)</label>
     <input id="airlineAllowList" type="text" placeholder="UAL, DAL, AAL" />
     <label>Airlines to ignore (comma separated ICAO/IATA)</label>
     <input id="airlineDenyList" type="text" placeholder="EJA, NJE" />
-    <div id="alFindBox" class="hide">
-      <label>Find a code by name <span style="color:var(--muted)">(looked up on your FlightWall server)</span></label>
-      <input id="alFind" type="text" placeholder="netjets" autocomplete="off" />
-      <div id="alFindOut" class="bar" style="margin-top:6px"></div>
-    </div>
-    <small class="help">Hidden on every position source, and left out of the server's nearest-first cut so they cost no slots. Codes, not names: the 3-letter prefix of the callsign (NetJets flies as <b>EJA</b>123) or the 2-letter IATA code. Each flight in the Status list has an <b>ignore</b> button. A flight you are watching from the server is shown regardless.</small>
+    <small class="help">Hidden on every position source. Codes, not names: the 3-letter prefix of the callsign (NetJets flies as <b>EJA</b>123) or the 2-letter IATA code. Each flight in the Status list has an <b>ignore</b> button.</small>
   </details>
 
   <details class="card">
@@ -250,14 +239,13 @@
         </select>
       </div>
     </div>
-    <small class="help">The radar screens show the aircraft the wall knows about outside the display radius. Under Flightradar24 they reach out to the FR24 watch radius; other sources only fetch the display radius, so the scope is mostly empty there, and the FlightWall server source sends no positions to plot. <b>Full width</b> fills the panel but cuts off aircraft far to the north and south. <b>Zoomed</b> shows 60% of the range and marks farther aircraft with an amber tick on the rim. Colors and aircraft shape come from <b>LED Radar</b>, later in this section; the nearest aircraft uses the active-aircraft color.</small>
+    <small class="help">The radar screens show the aircraft the wall knows about outside the display radius. Under Flightradar24 they reach out to the FR24 watch radius; other sources only fetch the display radius, so the scope is mostly empty there. <b>Full width</b> fills the panel but cuts off aircraft far to the north and south. <b>Zoomed</b> shows 60% of the range and marks farther aircraft with an amber tick on the rim. Colors and aircraft shape come from <b>LED Radar</b>, later in this section; the nearest aircraft uses the active-aircraft color.</small>
 
     <div class="sec">Fields on each card</div>
     <div class="checks">
       <span class="check"><input type="checkbox" id="showLogo"><label>Logo</label></span>
       <span class="check"><input type="checkbox" id="showAirlineFlight"><label>Airline + flight</label></span>
       <span class="check"><input type="checkbox" id="showRoute"><label>Route</label></span>
-      <span class="check"><input type="checkbox" id="showEta"><label>ETA</label></span>
       <span class="check"><input type="checkbox" id="showDistance"><label>Distance from center</label></span>
       <span class="check"><input type="checkbox" id="showProgressBar"><label>Progress bar</label></span>
       <span class="check"><input type="checkbox" id="showAircraft"><label>Aircraft type</label></span>
@@ -267,7 +255,7 @@
       <span class="check"><input type="checkbox" id="showVerticalRate"><label>Vertical rate</label></span>
       <span class="check"><input type="checkbox" id="flightNumberOverVr"><label>Flight # (instead of vertical rate)</label></span>
     </div>
-    <small class="help">Only as many lines as physically fit on the panel are drawn. ETA needs the FlightWall server position source above (or a server flight with a resolved destination) — it renders blank otherwise, same as an unfilled route.</small>
+    <small class="help">Only as many lines as physically fit on the panel are drawn. The progress bar needs a route with known airport locations; without one, it isn't drawn.</small>
 
     <div class="sec">LED Radar</div>
     <span class="check"><input type="checkbox" id="showRadar"><label>Show radar on mini cards</label></span>
@@ -327,19 +315,12 @@
     <input id="openSkyClientSecret" type="password" />
 
     <label>Position source (Area mode)</label>
-    <select id="positionSource" onchange="toggleServerUrl();toggleFr24Cadence()">
+    <select id="positionSource" onchange="toggleFr24Cadence()">
       <option value="opensky">OpenSky — official, needs key above (recommended)</option>
       <option value="fr24">Flightradar24 — unofficial, no key, routes included</option>
       <option value="adsblol">adsb.lol — free, no key, aircraft type + registration, no route</option>
-      <option value="server">FlightWall server — routes + ETA from a server you run, falls back to adsb.lol</option>
     </select>
-    <small class="help">Flightradar24 is an <b>unofficial scrape</b> of fr24.com for personal use only — it can break or rate-limit, and rows with a route skip the separate enrichment lookup (rows without one, mostly GA/unscheduled traffic, still use it). Best on the S3 (PSRAM). adsb.lol is a free, keyless, community-run ADS-B aggregator — no account, no ToS problem, and it carries aircraft type and registration inline, but <b>no route</b> (enrichment below still runs for that). The FlightWall server is infrastructure you deploy yourself: one HTTP call per cycle returns routes, airline names and ETA already computed, and it falls back to adsb.lol for that cycle if it can't be reached. OpenSky stays the default.</small>
-
-    <div id="serverUrlBox" class="hide">
-      <label>FlightWall server URL</label>
-      <input id="serverUrl" type="text" placeholder="https://flightwall.example.workers.dev" />
-      <small class="help">Base URL of your deployed FlightWall server, no trailing slash. Only used when the position source above is "FlightWall server".</small>
-    </div>
+    <small class="help">Flightradar24 is an <b>unofficial scrape</b> of fr24.com for personal use only — it can break or rate-limit, and rows with a route skip the separate enrichment lookup (rows without one, mostly GA/unscheduled traffic, still use it). Best on the S3 (PSRAM). adsb.lol is a free, keyless, community-run ADS-B aggregator — no account, no ToS problem, and it carries aircraft type and registration inline, but <b>no route</b> (enrichment below still runs for that). adsb.lol is the default on a freshly flashed board, because it needs no key.</small>
 
     <label>Flight enrichment source (route · airline · aircraft)</label>
     <select id="enrichmentSource">
@@ -458,47 +439,6 @@
     </div>
   </details>
 
-  <!-- Watched flights and airline names live on the server, not the device.
-       This card calls it straight from the browser with the server page's own
-       password; the ESP32 proxies nothing. Hidden until a server URL is set. -->
-  <details id="serverCard" class="card hide">
-    <summary>Flightwall Server</summary>
-    <div id="srvLock">
-      <small class="help" id="srvLockMsg"></small>
-      <label>Server page password</label>
-      <input id="srvPw" type="password" autocomplete="current-password" placeholder="flightwall123 unless it was changed" />
-      <div class="bar" style="margin-top:8px"><button type="button" onclick="srvUnlock()">Unlock</button></div>
-      <small class="help">The same password as the server's own page. Kept for this tab only.</small>
-    </div>
-    <div id="srvBody" class="hide">
-      <div class="bar" style="justify-content:space-between"><span class="pill" id="srvUrlPill"></span><button class="ghost" type="button" onclick="srvLockNow()">Lock</button></div>
-      <div class="sec">Watched flights</div>
-      <div id="trackedForm">
-        <div class="row">
-          <div><label>Flight number</label><input id="twNum" type="text" placeholder="BA181" autocapitalize="characters" autocomplete="off" /></div>
-          <div><label>Departure date</label><input id="twDate" type="date" /></div>
-          <div><label>From (optional)</label><input id="twFrom" type="text" placeholder="JFK" maxlength="3" autocapitalize="characters" /></div>
-          <div><label>To (optional)</label><input id="twTo" type="text" placeholder="LHR" maxlength="3" autocapitalize="characters" /></div>
-        </div>
-        <div class="bar" style="margin-top:8px"><button type="button" onclick="watchFlight()">Watch</button></div>
-      </div>
-      <div id="trackedBox"></div>
-      <small class="help">Followed worldwide and pinned to the top of the wall while it is in the air. The date is the one on the boarding pass, local to the departure airport. From/To settle which leg when an airline reuses the number the same day. The server's own page explains the rest.</small>
-      <div id="alNamesBox">
-        <div class="sec">Airline names</div>
-        <div id="unnamedWrap" class="hide"><small class="help">Showing on the wall with no name — click one to fill it in:</small><div id="unnamed" class="bar" style="margin:6px 0"></div></div>
-        <div class="row">
-          <div><label>Code</label><input id="alCode" type="text" placeholder="AIZ" maxlength="3" autocapitalize="characters" autocomplete="off" /></div>
-          <div><label>Shows as</label><input id="alName" type="text" placeholder="Arkia" maxlength="24" autocomplete="off" /></div>
-        </div>
-        <div class="bar" style="margin-top:8px"><button type="button" onclick="saveAirlineName()">Save name</button></div>
-        <div id="alList"></div>
-        <small class="help">A name set here beats every built-in table, on every board this server feeds. The card gives an airline 7 to 14 characters, so long names are worth shortening.</small>
-      </div>
-      <small class="help" id="srvErr" style="color:var(--warn)"></small>
-    </div>
-  </details>
-
   <details id="logosSection" class="card">
     <summary>Logos</summary>
     <div id="logoGrid" class="logo-grid"></div>
@@ -512,12 +452,10 @@
 const $ = id => document.getElementById(id);
 // HTML-escape before interpolating into innerHTML. Needed for anything that
 // isn't a fixed firmware string: flight fields ultimately come off the wire
-// (ADS-B callsigns are constrained, but airline name / eta text / a
-// misconfigured or MITM'd FlightWall server's response are not) and the
-// serverUrl field is the one setting that lets this device fetch from a
-// host the user chooses rather than a fixed, built-in one.
+// (ADS-B callsigns are constrained, but airline names from third-party
+// sources are not).
 // The quote pass matters now that escaped values land in ATTRIBUTES too
-// (data-ignore, data-untrack, data-alkill): textContent -> innerHTML leaves
+// (data-ignore): textContent -> innerHTML leaves
 // both quote characters alone, and a bare quote closes the attribute early.
 function esc(s){ const d=document.createElement('div'); d.textContent = (s==null?'':String(s)); return d.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 // A stored secret shows as an empty box that says it is set. Blank on save
@@ -551,7 +489,7 @@ function selectValue(id,value,label){
   el.appendChild(opt); el.value=v;
 }
 const previewControlIds = [
-  'showLogo','showAirlineFlight','showRoute','showEta','showDistance','showRadar','radarColor','radarActiveColor','radarAircraftColor','radarCenterColor','radarInnerColor','radarBandColor','radarAircraftShape','showProgressBar',
+  'showLogo','showAirlineFlight','showRoute','showDistance','showRadar','radarColor','radarActiveColor','radarAircraftColor','radarCenterColor','radarInnerColor','radarBandColor','radarAircraftShape','showProgressBar',
   'showAircraft','showAltitude','showSpeed','showHeading','showVerticalRate','flightNumberOverVr',
   'textColor','progressColor'
 ];
@@ -746,7 +684,6 @@ function panelLines(f,includeAirline){
     lines.push(f.ident||'?');
   }
   if(previewEnabled('showRoute')&&(f.origin||f.destination)) lines.push((f.origin||'')+'>'+(f.destination||''));
-  if(previewEnabled('showEta')&&f.etaText) lines.push(f.etaText);
   if(previewEnabled('showAircraft')&&f.aircraft) lines.push(f.aircraft);
   if(previewEnabled('showAltitude')&&panelMetric(f.altitudeFt)) lines.push(panelAltitude(f.altitudeFt));
   if(previewEnabled('showSpeed')&&panelMetric(f.speedKt)) lines.push(Math.round(Number(f.speedKt))+'kt');
@@ -760,28 +697,22 @@ function fitPanelLines(lines,maxColumns,availableHeight){
   return lines.slice(0,maxLines).map(line=>panelTruncate(line,maxColumns));
 }
 
-function panelTextLines(lines,className,flight,highlightEta){
-  return `<div class="${className}">${lines.map(line=>`<span class="panel-text${highlightEta&&line===flight.etaText?' panel-eta':''}">${esc(line)}</span>`).join('')}</div>`;
+function panelTextLines(lines,className){
+  return `<div class="${className}">${lines.map(line=>`<span class="panel-text">${esc(line)}</span>`).join('')}</div>`;
 }
 
 function renderPanelPreview(f,geometry){
   const {panelWidth:w,panelHeight:h,layout}=geometry;
-  const tracked=!!f.pinned;
   const showLogo=layout!=='mini'||previewEnabled('showLogo');
   const operatorKey=f.operatorIcao||f.operatorCode||f.operatorIata||'';
-  const progress=Math.max(0,Math.min(100,Number(f.progressPct)||0));
-  const hasProgressBar=tracked&&previewEnabled('showProgressBar')&&panelMetric(f.progressPct)&&h>=16&&w>=8;
-  const progressBar=hasProgressBar
-    ? `<div class="panel-progress"><div class="panel-progress-fill" style="width:${progress}%;"></div></div>` : '';
   let content='';
 
   if(layout==='mini'){
     const showRadar=previewEnabled('showRadar');
     const tx=previewEnabled('showLogo')?38:2;
     const columns=Math.max(1,Math.floor((w-tx-(showRadar?34:1)-1)/6));
-    const nameColumns=tracked?Math.max(1,Math.floor((w-44-tx)/6)):columns;
     const airline=previewEnabled('showAirlineFlight')?(f.airline||f.ident||'?'):'';
-    const name=panelTruncate(airline,nameColumns);
+    const name=panelTruncate(airline,columns);
     const route=previewEnabled('showRoute')&& (f.origin||f.destination)
       ? (f.origin||'')+'-'+(f.destination||'') : '';
     const distanceValue=panelMetric(f.distanceKm)?kmToSelectedDistance(f.distanceKm):NAN;
@@ -799,10 +730,8 @@ function renderPanelPreview(f,geometry){
       return row.join(' ');
     };
     const rowTwo=[];
-    const hasEta=previewEnabled('showEta')&&!!f.etaText;
-    if(hasEta) rowTwo.push({text:'ETA:'+f.etaText,eta:hasProgressBar});
     if(previewEnabled('flightNumberOverVr')&&f.ident) rowTwo.push({text:f.ident});
-    if(!hasEta&&previewEnabled('showHeading')&&panelMetric(f.headingDeg)) rowTwo.push({text:'Trk:'+String(Math.round(Number(f.headingDeg))%360)+'deg'});
+    if(previewEnabled('showHeading')&&panelMetric(f.headingDeg)) rowTwo.push({text:'Trk:'+String(Math.round(Number(f.headingDeg))%360)+'deg'});
     if(previewEnabled('showVerticalRate')&&panelMetric(f.verticalRateFpm)) rowTwo.push({text:panelVerticalRate(f.verticalRateFpm,true)});
     if(showRadar&&previewEnabled('showDistance')&&distance) rowTwo.push({text:'Dst:'+distance});
     let metricOne=buildRowOne(true);
@@ -814,15 +743,15 @@ function renderPanelPreview(f,geometry){
       if(combined.length<=bottomColumns) metricTwo.push(candidate);
     }
     metricOne=panelTruncate(metricOne,bottomColumns);
-    const metricTwoHtml=metricTwo.map(item=>`<span class="panel-text${item.eta?' panel-eta':''}">${esc(item.text)}</span>`).join('<span class="panel-text"> </span>');
+    const metricTwoHtml=metricTwo.map(item=>`<span class="panel-text">${esc(item.text)}</span>`).join('<span class="panel-text"> </span>');
     const mark=showLogo?panelMark(f,'panel-mini-mark'):'';
     const routeBlock=distanceFits
       ? `<div class="panel-text panel-mini-route"><span>${esc(routeLine)}</span><span class="panel-mini-distance">${esc(distance)}</span></div>`
       : routeLine?`<span class="panel-text">${esc(routeLine)}</span>`:'';
     const markClass=showLogo?'':' no-logo';
     content=`<div class="panel-mini-top${markClass}${showRadar?' radar-on':''}">${mark}<div class="panel-mini-copy">
-      ${name?`<span class="panel-text panel-mini-airline${tracked?' tracked-name':''}">${esc(name)}</span>`:''}${routeBlock}${aircraft?`<span class="panel-text">${esc(aircraft)}</span>`:''}</div>
-      ${tracked&&!showRadar?'<span class="panel-text panel-mini-label">TRACKED</span>':''}${distanceFits&&!tracked?'<span class="panel-mini-text panel-mini-dst">Dst</span>':''}</div>
+      ${name?`<span class="panel-text panel-mini-airline">${esc(name)}</span>`:''}${routeBlock}${aircraft?`<span class="panel-text">${esc(aircraft)}</span>`:''}</div>
+      ${distanceFits?'<span class="panel-mini-text panel-mini-dst">Dst</span>':''}</div>
       ${showRadar?'<canvas class="panel-mini-radar" width="36" height="36"></canvas>':''}
       ${metricOne?`<div class="panel-mini-metric panel-mini-row-one">${esc(metricOne)}</div>`:''}
       ${metricTwo.length?`<div class="panel-mini-metric panel-mini-row-two">${metricTwoHtml}</div>`:''}`;
@@ -832,9 +761,9 @@ function renderPanelPreview(f,geometry){
     const textX=layout==='wide'?Math.floor(w*0.164):2;
     const maxColumns=Math.max(1,Math.floor((w-textX-1)/6));
     const stackTextTop=h>=48?34:20;
-    const availableHeight=layout==='wide'?h:layout==='stack'?h-stackTextTop-(hasProgressBar?3:0):h-6;
+    const availableHeight=layout==='wide'?h:layout==='stack'?h-stackTextTop:h-6;
     lines=fitPanelLines(lines,maxColumns,availableHeight);
-    const lineHtml=panelTextLines(lines,layout==='wide'?'panel-wide-lines':layout==='stack'?'panel-stack-lines':'panel-text-lines',f,hasProgressBar);
+    const lineHtml=panelTextLines(lines,layout==='wide'?'panel-wide-lines':layout==='stack'?'panel-stack-lines':'panel-text-lines');
     if(layout==='wide'){
       content=`${panelMark(f,'panel-wide-mark')}<div class="panel-wide-divider"></div>${lineHtml}`;
     }else if(layout==='stack'){
@@ -847,7 +776,7 @@ function renderPanelPreview(f,geometry){
   const progressColor=settingsLoaded?$('progressColor').value:'#22c55e';
   const screenStyle=`--panel-width:${w};--panel-height:${h};--screen-max-width:${screenWidth}px;--mini-top-height:${Math.min(32,h)/h*100}%;--mini-logo-width:${Math.min(32,w)/Math.max(1,w-4)*100}%;--mini-logo-nudge:${-2*screenWidth/w}px;--panel-text:${esc(textColor||'#ffffff')};--panel-progress:${esc(progressColor||'#22c55e')};--operator-accent:${panelAccent(operatorKey)};`;
   const layoutClass=layout==='mini'?'mini':layout==='wide'?'wide':layout==='stack'?'stack':'text';
-  return `<div class="flight-display-card"><div class="panel-screen panel-${layoutClass}${tracked?' tracked':''}" data-panel-width="${w}" data-active-lat="${esc(f.lat??'')}" data-active-lon="${esc(f.lon??'')}" style="${screenStyle}">${content}${progressBar}</div></div>`;
+  return `<div class="flight-display-card"><div class="panel-screen panel-${layoutClass}" data-panel-width="${w}" data-active-lat="${esc(f.lat??'')}" data-active-lon="${esc(f.lon??'')}" style="${screenStyle}">${content}</div></div>`;
 }
 
 function fitPanelPreviews(){
@@ -994,8 +923,6 @@ function renderFlightCards(flights){
     if('speedKt'in x) metrics.push(x.speedKt+'kt');
     if('headingDeg'in x) metrics.push('HDG'+x.headingDeg);
     if('verticalRateFpm'in x) metrics.push(x.verticalRateFpm+'fpm');
-    if('etaText'in x) metrics.push('ETA '+esc(x.etaText));
-    if('progressPct'in x) metrics.push(x.progressPct+'% flown');
     const ignore=x.operatorIcao?`<button class="ghost" type="button" style="float:right;padding:2px 8px;font-size:12px" data-ignore="${esc(x.operatorIcao)}">ignore ${esc(x.operatorIcao)}</button>`:'';
     const symbols=`${x.helicopter?'🚁':''}${x.cargo?'📦':''}${x.private?'🛩️':''}`;
     const aircraftDescription=[x.aircraftManufacturer,x.aircraftModel].filter(Boolean).join(' ');
@@ -1131,7 +1058,7 @@ function setPanel(x,y,chain){
   // Big "Mini" panels (>=96 wide, >=48 tall) render two full-width metric rows —
   // auto-enable those layout fields so they fill in.
   if (x*chain >= 96 && y >= 48){
-    ['showAltitude','showSpeed','showHeading','showVerticalRate','showEta'].forEach(id => { if($(id)) $(id).checked = true; });
+    ['showAltitude','showSpeed','showHeading','showVerticalRate'].forEach(id => { if($(id)) $(id).checked = true; });
   }
   toast(`Panel set to ${x*chain}×${y} — metric fields enabled. Save + Restart to apply`);
 }
@@ -1141,10 +1068,6 @@ function toggleMode(){
   $('flightsBox').classList.toggle('hide', !flights);
   $('areaBox').classList.toggle('hide', flights);
   toggleFr24Cadence();
-}
-
-function toggleServerUrl(){
-  $('serverUrlBox').classList.toggle('hide', $('positionSource').value !== 'server');
 }
 
 function toggleFr24Cadence(){
@@ -1181,13 +1104,10 @@ async function loadSettings(){
   $('openSkyClientId').value = s.api.openSkyClientId || '';
   secretField('openSkyClientSecret', s.api.openSkyClientSecretSet);
   secretField('aeroApiKey', s.api.aeroApiKeySet);
-  $('positionSource').value = s.api.positionSource || 'opensky';
-  $('serverUrl').value = s.api.serverUrl || '';
+  $('positionSource').value = s.api.positionSource || 'adsblol';
   $('enrichmentSource').value = s.api.enrichmentSource || 'adsbdb';
   $('enrichmentFallbackToAeroApi').checked = s.api.enrichmentFallbackToAeroApi !== false;
   $('enrichmentCacheSeconds').value = s.api.enrichmentCacheSeconds;
-  // The server cards below talk to whatever this points at.
-  toggleServerCards(s.api.serverUrl);
 
   $('mode').value = s.tracking.mode;
   $('centerLat').value = s.tracking.centerLat;
@@ -1221,7 +1141,7 @@ async function loadSettings(){
   $('cycleSeconds').value = s.display.cycleSeconds;
   $('fetchIntervalSeconds').value = s.display.fetchIntervalSeconds;
 
-  for (const k of ['showLogo','showAirlineFlight','showRoute','showEta','showDistance','showRadar','showProgressBar','showAircraft','showAltitude','showSpeed','showHeading','showVerticalRate','flightNumberOverVr'])
+  for (const k of ['showLogo','showAirlineFlight','showRoute','showDistance','showRadar','showProgressBar','showAircraft','showAltitude','showSpeed','showHeading','showVerticalRate','flightNumberOverVr'])
     $(k).checked = !!s.layout[k];
   selectValue('noFlightsMode', s.layout.noFlightsMode || 'dots', 'Stored');
 
@@ -1258,7 +1178,6 @@ async function loadSettings(){
   $('panelLatchBlanking').value = s.hardware.panelLatchBlanking || 1;
 
   toggleMode();
-  toggleServerUrl();
 
   // Arm Save only on the success path; it ships disabled in the static HTML.
   // Until here the form holds HTML DEFAULTS, and collect() reads the DOM
@@ -1288,7 +1207,7 @@ function collect(){
   const lines = v => v.split(/[\n,]/).map(x=>x.trim()).filter(Boolean);
   return {
     network:{ wifiSsid:$('wifiSsid').value, ...secret('wifiPassword') },
-    api:{ openSkyClientId:$('openSkyClientId').value, ...secret('openSkyClientSecret'), ...secret('aeroApiKey'), positionSource:$('positionSource').value, serverUrl:$('serverUrl').value, enrichmentSource:$('enrichmentSource').value, enrichmentFallbackToAeroApi:$('enrichmentFallbackToAeroApi').checked, enrichmentCacheSeconds:+$('enrichmentCacheSeconds').value },
+    api:{ openSkyClientId:$('openSkyClientId').value, ...secret('openSkyClientSecret'), ...secret('aeroApiKey'), positionSource:$('positionSource').value, enrichmentSource:$('enrichmentSource').value, enrichmentFallbackToAeroApi:$('enrichmentFallbackToAeroApi').checked, enrichmentCacheSeconds:+$('enrichmentCacheSeconds').value },
     tracking:{
       mode:$('mode').value,
       centerLat:parseFloat($('centerLat').value), centerLon:parseFloat($('centerLon').value),
@@ -1317,7 +1236,7 @@ function collect(){
       maxFlights:+$('maxFlights').value, cycleSeconds:+$('cycleSeconds').value,
       fetchIntervalSeconds:+$('fetchIntervalSeconds').value
     },
-    layout:Object.assign(Object.fromEntries(['showLogo','showAirlineFlight','showRoute','showEta','showDistance','showRadar','showProgressBar','showAircraft','showAltitude','showSpeed','showHeading','showVerticalRate','flightNumberOverVr'].map(k=>[k,$(k).checked])), {noFlightsMode:$('noFlightsMode').value}),
+    layout:Object.assign(Object.fromEntries(['showLogo','showAirlineFlight','showRoute','showDistance','showRadar','showProgressBar','showAircraft','showAltitude','showSpeed','showHeading','showVerticalRate','flightNumberOverVr'].map(k=>[k,$(k).checked])), {noFlightsMode:$('noFlightsMode').value}),
     filters:{
       minAltitudeFt:+$('minAltitudeFt').value, maxAltitudeFt:+$('maxAltitudeFt').value,
       excludeOnGround:$('excludeOnGround').checked,
@@ -1437,20 +1356,10 @@ async function scanWifi(){
       ('largestDma' in s ? `<span class="pill">dma ${Math.round(s.largestDma/1024)}k</span>` : '')+
       ('freeInternal' in s ? `<span class="pill">int ${Math.round(s.freeInternal/1024)}k</span>` : '')+
       ('freePsram' in s && s.freePsram>0 ? `<span class="pill">psram ${(s.freePsram/1048576).toFixed(1)}M</span>` : '')+
-      // WHERE THE FLIGHTS ACTUALLY CAME FROM, which the `mode` pill and the
-      // settings page cannot tell you: in server mode a failed cycle silently
-      // falls back to adsb.lol while positionSource still reads "server". A
-      // board spent hours alternating between the two with nothing on this page
-      // saying so. Highlighted only when it is NOT the configured source, so the
-      // normal case stays quiet and a fallback stands out.
+      // Where the last flights actually came from.
       ('activeSource' in s && s.activeSource && s.activeSource !== 'none'
-        ? `<span class="pill${s.sourceFallback ? ' off' : ''}">source: ${esc(s.activeSource)}`+
-          `${s.sourceFallback ? ' (fallback)' : ''}</span>`
+        ? `<span class="pill">source: ${esc(s.activeSource)}</span>`
         : '')+
-      // Only shown when true -- the FlightWall server itself is degraded
-      // (schedule or position data served from cache after a provider
-      // failure). Flights keep rendering normally either way.
-      (s.serverStale ? `<span class="pill off">server: stale</span>` : '')+
       // A dark panel with every SETTING saying "lit" is the case these exist
       // for: brightness resolves from four sources, and two of them -- the
       // button off-toggle and a button brightness ramp -- live only in the
@@ -1513,26 +1422,7 @@ async function scanWifi(){
   if($('areaRadarSection').open || (settingsLoaded && $('showRadar').checked)) refreshRadarData();
 }
 
-// ---- Airlines to ignore: the name finder ------------------------------------
-// A person sees a NetJets Citation on the wall and knows the word "NetJets";
-// the device wants "EJA". The FlightWall server carries ~6,500 carrier names,
-// so the lookup runs there (open, no password) and only appears when a server
-// URL is configured.
-let findTimer=null;
-function findAirlines(){
-  const q=$('alFind').value.trim();
-  clearTimeout(findTimer);
-  if(q.length<2){ $('alFindOut').innerHTML=''; return; }
-  findTimer=setTimeout(async()=>{
-    try{
-      const j = await (await fetch(srvUrl+'/v1/airlines/search?q='+encodeURIComponent(q))).json();
-      const hits=(j&&j.results)||[];
-      $('alFindOut').innerHTML = hits.length
-        ? hits.map(h=>`<button class="ghost" type="button" data-ignore="${esc(h.code)}">${esc(h.code)} <span style="color:var(--muted)">${esc(h.name)}</span></button>`).join('')
-        : '<small class="help">No carrier by that name.</small>';
-    }catch(e){ $('alFindOut').innerHTML='<small class="help">Could not reach the server.</small>'; }
-  },250);
-}
+// ---- Airlines to ignore -----------------------------------------------------
 // Append without duplicating. Nothing is stored until Save, same as every
 // other field on this page, and the toast says so.
 function addIgnored(code){
@@ -1542,167 +1432,13 @@ function addIgnored(code){
   el.value=have.join(', ');
   toast(`${code} added to ignored — Save to apply`);
 }
-$('alFind').addEventListener('input', findAirlines);
 
-// ---- FlightWall server: watched flights and airline names -------------------
-// Those two live on the server, not the device. These cards call it straight
-// from the browser (an HTTP page may fetch HTTPS; the mixed-content rule
-// blocks only the other direction) with the server page's own password, kept
-// for this tab only. The ESP32 proxies nothing.
-const SRV_KEY='flightwall.serverSecret';
-let srvUrl='', srvSecret=sessionStorage.getItem(SRV_KEY)||'', srvTimer=null;
-function srvFetch(path, opts){
-  const o=Object.assign({}, opts||{});
-  o.headers=Object.assign({}, o.headers||{});
-  // Only when there is one: an empty bearer is refused as unknown rather than
-  // read as "no password", and on a server with no CONTROL_TOKEN the routes
-  // are open and need nothing.
-  if(srvSecret) o.headers.authorization='Bearer '+srvSecret;
-  return fetch(srvUrl+path, o);
-}
-function toggleServerCards(url){
-  srvUrl=(url||'').trim().replace(/\/+$/,'');
-  $('serverCard').classList.toggle('hide', !srvUrl);
-  $('alFindBox').classList.toggle('hide', !srvUrl);
-  $('srvUrlPill').textContent=srvUrl;
-  clearTimeout(srvTimer);
-  if(srvUrl) pollServer();
-}
-function srvShowLock(msg){
-  $('srvLock').classList.remove('hide'); $('srvBody').classList.add('hide');
-  $('srvLockMsg').textContent=msg||'';
-}
-function srvUnlock(){
-  srvSecret=$('srvPw').value; $('srvPw').value='';
-  if(!srvSecret) return;
-  sessionStorage.setItem(SRV_KEY, srvSecret);
-  pollServer();
-}
-function srvLockNow(){
-  srvSecret=''; sessionStorage.removeItem(SRV_KEY);
-  srvShowLock('');
-}
-// Rescheduled after each answer, like pollStatus below, so a slow server
-// cannot stack polls.
-async function pollServer(){
-  clearTimeout(srvTimer);
-  if(!srvUrl) return;
-  let again=true;
-  try{
-    const r = await srvFetch('/v1/tracked');
-    if(r.status===401||r.status===403){
-      const had=!!srvSecret;
-      srvSecret=''; sessionStorage.removeItem(SRV_KEY);
-      srvShowLock(had ? 'That password is not accepted.' : 'Enter the server page password to see and change these.');
-      // No re-poll while locked: it would only draw a 401 every 20s and,
-      // worse, replace "not accepted" with the generic prompt before the
-      // person has read it. Unlock calls straight back in.
-      again=false;
-      return;
-    }
-    $('srvLock').classList.add('hide'); $('srvBody').classList.remove('hide');
-    $('srvErr').textContent='';
-    if(r.status===404){
-      // No OpenSky credentials on the server: the feature is off, not broken.
-      $('trackedForm').classList.add('hide');
-      $('trackedBox').innerHTML='<small class="help">Watched flights are switched off on this server (no OpenSky credentials).</small>';
-    }else{
-      const j = await r.json();
-      if(!j.ok) throw new Error(j.error||'request failed');
-      $('trackedForm').classList.remove('hide');
-      renderTracked(j.entries||[]);
-    }
-    await loadAirlineNames();
-  }catch(e){
-    $('srvErr').textContent='Could not reach the server at '+srvUrl;
-  }finally{
-    if(again) srvTimer=setTimeout(pollServer, 20000);
-  }
-}
-const STATE_TXT={airborne:'airborne',resolved:'resolved',pending:'waiting',landed:'landed',unresolved:'not found',expired:'expiring'};
-function renderTracked(entries){
-  $('trackedBox').innerHTML = entries.length ? entries.map(e=>{
-    const route = (e.origIata||e.destIata) ? `${esc(e.origIata||'???')} → ${esc(e.destIata||'???')}`
-      : ((e.wantOrigIata||e.wantDestIata) ? `asked for ${esc(e.wantOrigIata||'*')} → ${esc(e.wantDestIata||'*')}` : '');
-    const ac = [e.reg, e.aircraftModel].filter(Boolean).map(esc).join(' · ');
-    const why = (e.state==='unresolved' && e.reason) ? `<br><span>${esc(e.reason)}</span>` : '';
-    return `<div class="flight"><button class="ghost" type="button" style="float:right;padding:2px 8px;font-size:12px" data-untrack="${esc(e.id)}" data-num="${esc(e.number)}">Remove</button>
-      <b>${esc(e.number)}</b> <span class="pill">${esc(STATE_TXT[e.state]||e.state||'?')}</span> <span class="pill">${esc(e.date)}</span>${e.source==='calendar'?' <span class="pill">calendar</span>':''}
-      ${(route||ac)?`<br><span>${[route,ac].filter(Boolean).join(' · ')}</span>`:''}${why}</div>`;
-  }).join('') : '<small class="help">Nothing is being watched.</small>';
-}
-async function watchFlight(){
-  const number=$('twNum').value.trim(), date=$('twDate').value, from=$('twFrom').value.trim(), to=$('twTo').value.trim();
-  $('srvErr').textContent='';
-  if(!number||!date){ $('srvErr').textContent='Both a flight number and a date are needed.'; return; }
-  try{
-    // Validation is the server's; its reason is shown verbatim, so this page
-    // and the endpoint cannot disagree about the rules.
-    const r = await srvFetch('/v1/tracked',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number,date,from,to})});
-    const j = await r.json();
-    if(!j.ok){ $('srvErr').textContent=j.error||'Could not add that flight.'; return; }
-    $('twNum').value=''; $('twFrom').value=''; $('twTo').value='';
-  }catch(e){ $('srvErr').textContent='Could not reach the server.'; }
-  pollServer();
-}
-async function untrack(id, number){
-  if(!confirm(`Stop watching ${number}?`)) return;
-  try{
-    const j = await (await srvFetch('/v1/tracked/'+encodeURIComponent(id),{method:'DELETE'})).json();
-    if(!j.ok) $('srvErr').textContent=j.error||'Could not remove that flight.';
-  }catch(e){ $('srvErr').textContent='Could not reach the server.'; }
-  pollServer();
-}
-async function loadAirlineNames(){
-  const r = await srvFetch('/v1/airlines');
-  if(r.status===404){ $('alNamesBox').classList.add('hide'); return; }
-  if(!r.ok) return;
-  const j = await r.json();
-  if(!j.ok) return;
-  $('alNamesBox').classList.remove('hide');
-  const codes=Object.keys(j.overrides||{}).sort();
-  $('alList').innerHTML = codes.length
-    ? codes.map(c=>`<div class="flight"><button class="ghost" type="button" style="float:right;padding:2px 8px;font-size:12px" data-alkill="${esc(c)}">Remove</button><b>${esc(c)}</b> <span>→ ${esc(j.overrides[c])}</span></div>`).join('')
-    : '<small class="help">Nothing overridden yet.</small>';
-  const un=j.unnamed||[];
-  $('unnamedWrap').classList.toggle('hide', !un.length);
-  $('unnamed').innerHTML = un.map(u=>`<button class="ghost" type="button" data-alpick="${esc(u.code)}">${esc(u.code)} <span style="color:var(--muted)">${esc(u.sample)}</span></button>`).join('');
-}
-async function saveAirlineName(){
-  const code=$('alCode').value.trim(), name=$('alName').value.trim();
-  $('srvErr').textContent='';
-  if(!code||!name){ $('srvErr').textContent='Both a code and a name are needed.'; return; }
-  try{
-    const j = await (await srvFetch('/v1/airlines',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,name})})).json();
-    if(!j.ok){ $('srvErr').textContent=j.error||'Could not save that name.'; return; }
-    $('alCode').value=''; $('alName').value='';
-  }catch(e){ $('srvErr').textContent='Could not reach the server.'; }
-  loadAirlineNames().catch(()=>{});
-}
-async function delAirlineName(code){
-  if(!confirm(`Stop showing that name for ${code}?`)) return;
-  try{
-    const j = await (await srvFetch('/v1/airlines/'+encodeURIComponent(code),{method:'DELETE'})).json();
-    if(!j.ok) $('srvErr').textContent=j.error||'Could not remove that name.';
-  }catch(e){ $('srvErr').textContent='Could not reach the server.'; }
-  loadAirlineNames().catch(()=>{});
-}
-{ const d=new Date(); $('twDate').value=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
-$('srvPw').addEventListener('keydown', ev=>{ if(ev.key==='Enter') srvUnlock(); });
-$('twNum').addEventListener('keydown', ev=>{ if(ev.key==='Enter') watchFlight(); });
-$('alName').addEventListener('keydown', ev=>{ if(ev.key==='Enter') saveAirlineName(); });
-// One delegated handler for every button that is rendered rather than
-// written: the live list's "ignore", the finder's hits, Remove on a watched
-// flight or a name, and the unnamed-code chips. closest(), because the
-// finder's hits carry a <span> and a click on the name inside one would
-// otherwise land on nothing.
+// One delegated handler for the live list's rendered "ignore" buttons.
+// closest(), so a click on text inside a button still lands on the button.
 document.addEventListener('click', ev=>{
-  const el = ev.target && ev.target.closest ? ev.target.closest('[data-ignore],[data-untrack],[data-alkill],[data-alpick]') : null;
+  const el = ev.target && ev.target.closest ? ev.target.closest('[data-ignore]') : null;
   if(!el) return;
-  if(el.hasAttribute('data-ignore')) addIgnored(el.getAttribute('data-ignore'));
-  else if(el.hasAttribute('data-untrack')) untrack(el.getAttribute('data-untrack'), el.getAttribute('data-num'));
-  else if(el.hasAttribute('data-alkill')) delAirlineName(el.getAttribute('data-alkill'));
-  else if(el.hasAttribute('data-alpick')){ $('alCode').value=el.getAttribute('data-alpick'); $('alName').focus(); }
+  addIgnored(el.getAttribute('data-ignore'));
 });
 
 for(const id of previewControlIds)

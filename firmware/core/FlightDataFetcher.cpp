@@ -9,15 +9,6 @@ Supports two tracking modes (driven by g_settings.mode):
 
 Filters (altitude band, on-ground, airline allow-list) and the maxFlights cap are
 applied before the (relatively expensive) name enrichment where possible.
-
-Area mode has a second split, orthogonal to the position-source choice above: the
-FlightWall server (PositionSource::FlightWallServer) short-circuits the whole
-state-vector/enrichment pipeline with fetchServerMode, which fills FlightInfo
-directly from one HTTP call. If the server is unreachable that cycle falls back
-to the ordinary state-vector path forced onto adsb.lol -- see fetchServerMode.
-A server that stays unreachable is backed off (utils/ServerBackoff.h): repeated
-failures escalate the retry interval, capped, so a prolonged outage skips the
-HTTP call on most cycles instead of paying its timeout every 30s forever.
 */
 #include "core/FlightDataFetcher.h"
 #include "utils/AirlineNames.h"
@@ -87,10 +78,9 @@ FlightDataFetcher::FlightDataFetcher(BaseStateVectorFetcher *openSkyState,
                                      BaseStateVectorFetcher *fr24State,
                                      BaseFlightFetcher *aeroApi,
                                      BaseFlightFetcher *adsbdb,
-                                     BaseStateVectorFetcher *adsbLolState,
-                                     FlightWallServerFetcher *server)
+                                     BaseStateVectorFetcher *adsbLolState)
     : _openSkyState(openSkyState), _fr24State(fr24State), _aeroApi(aeroApi), _adsbdb(adsbdb),
-      _adsbLolState(adsbLolState), _server(server) {}
+      _adsbLolState(adsbLolState) {}
 
 BaseStateVectorFetcher *FlightDataFetcher::activeStateFetcher()
 {
@@ -100,7 +90,6 @@ BaseStateVectorFetcher *FlightDataFetcher::activeStateFetcher()
         if (_fr24State) return _fr24State;
         break;
     case PositionSource::AdsbLol:
-    case PositionSource::FlightWallServer: // server path runs earlier; this is its fallback
         if (_adsbLolState) return _adsbLolState;
         break;
     default:
@@ -215,10 +204,8 @@ bool FlightDataFetcher::isAirlineDenied(const FlightInfo &info)
 }
 
 // Single source of truth for is_cargo/is_private plus the hideCargo and airline
-// allow-list filters. Shared verbatim by Area mode's consider() (per-candidate,
-// via `callsign` = s.callsign) and by applyLocalClassification (the FlightWall
-// server path, via `callsign` = info.ident) so the two can never classify the
-// same flight differently.
+// allow-list filters, used by Area mode's consider() (per-candidate, via
+// `callsign` = s.callsign).
 bool FlightDataFetcher::classifyAndFilter(FlightInfo &info, const String &callsign)
 {
     // POSITIVE-signal classification. is_private requires BOTH no operator AND a
@@ -236,53 +223,20 @@ bool FlightDataFetcher::classifyAndFilter(FlightInfo &info, const String &callsi
     if (g_settings.filters.hideCargo && info.is_cargo)
         return false; // optional cargo hide
 
-    // General aviation, hidden unless opted in.
-    //
-    // Area mode expresses the same rule structurally, by only running its
-    // GA pass when the setting is on, so this is INERT there: pass 1 never
-    // offers a GA callsign and pass 2 never runs while the setting is off.
-    // It exists for the FlightWall-server path, which hands back a finished
-    // list with no two-pass point to express it at -- that path applied
-    // hideCargo and the allow-list but not this, so unchecking the setting
-    // did nothing for anyone using a server as their position source.
-    //
-    // A PINNED flight is exempt. It is on the panel because someone named
-    // that exact flight on the watched-flights page, and a private jet is a
-    // very ordinary thing to want to follow; dropping it here would answer a
-    // direct request with silence and no way to tell why.
-    if (!g_settings.filters.showGeneralAviation && !info.pinned &&
-        isGeneralAviation(callsign.c_str()))
+    // General aviation, hidden unless opted in. Area mode also expresses this
+    // structurally (its GA pass only runs when the setting is on), so this is
+    // a backstop rather than the primary gate.
+    if (!g_settings.filters.showGeneralAviation && isGeneralAviation(callsign.c_str()))
         return false;
 
     if (!passesAirlineAllowList(info))
         return false;
 
-    // The ignore list. A PINNED flight is exempt for the same reason it is
-    // exempt from the general-aviation rule above: somebody asked for that
-    // exact flight by name, and "hide NetJets" was said about the traffic
-    // overhead, not about the one they are following.
-    if (!info.pinned && isAirlineDenied(info))
+    // The ignore list.
+    if (isAirlineDenied(info))
         return false;
 
     return true;
-}
-
-// Vector-wide entry point for a source that hands back a complete FlightInfo list
-// with no per-candidate early-return point (the FlightWall server). Implemented
-// purely in terms of classifyAndFilter so consider() and this can never drift
-// apart into different decisions for the same input.
-//
-// NOTE: unlike consider(), this cannot set is_helicopter -- that comes from the
-// ADS-B emitter category on the raw StateVector (see fetchAreaModeWith), and the
-// server's contract carries no equivalent field. It is left at its FlightInfo
-// default (false, i.e. "unknown"), so the helicopter badge simply does not show
-// for server-sourced rotorcraft rather than risking a wrong positive/negative.
-void FlightDataFetcher::applyLocalClassification(std::vector<FlightInfo> &flights)
-{
-    flights.erase(std::remove_if(flights.begin(), flights.end(),
-                                 [this](FlightInfo &info)
-                                 { return !classifyAndFilter(info, info.ident); }),
-                 flights.end());
 }
 
 size_t FlightDataFetcher::fetchFlights(std::vector<FlightInfo> &outFlights, bool &ok)
@@ -298,116 +252,15 @@ size_t FlightDataFetcher::fetchFlights(std::vector<FlightInfo> &outFlights, bool
     _cycleStartMs = millis(); // starts the enrichment budget (see kEnrichBudgetMs)
     g_airportLookupsThisCycle = 0;
 
-    // Reset every cycle so a source switch away from FlightWallServer -- or a
-    // cycle that falls back to adsb.lol below -- can't leave a previous cycle's
-    // stale flag stuck on.
-    _lastStale = false;
-
-    if (g_settings.mode == TrackingMode::Area &&
-        g_settings.positionSource == PositionSource::FlightWallServer)
-        return fetchServerMode(outStates, outFlights, ok);
-
     if (g_settings.mode == TrackingMode::Flights)
         return fetchFlightsMode(outFlights, ok);
     return fetchAreaMode(outStates, outFlights, ok);
-}
-
-size_t FlightDataFetcher::fetchServerMode(std::vector<StateVector> &outStates,
-                                          std::vector<FlightInfo> &outFlights, bool &ok)
-{
-    // Escalating backoff (utils/ServerBackoff.h): once enough consecutive
-    // failures have piled up, skip the HTTP call entirely this cycle rather
-    // than paying its (now-shortened, but still nonzero) failure cost again.
-    // serverBackoffActive() is false whenever _serverConsecutiveFailures is 0,
-    // so a server that has never failed -- or that just recovered -- always
-    // takes the real attempt below.
-    if (!serverBackoffActive())
-    {
-        // One call, and everything below the wire is already done: joined to the
-        // schedule, implausible routes rejected, ETA computed, units converted,
-        // sorted nearest-first and capped. No enrichment, no per-flight connection.
-        if (_server && _server->fetchFlights(g_settings.serverUrl,
-                                             g_settings.centerLat, g_settings.centerLon,
-                                             g_settings.radiusKm, g_settings.maxFlights,
-                                             outFlights, _lastStale))
-        {
-            // The server's contract resolves a readable name (`al`) but carries no
-            // ICAO operator code, so operator_icao is empty on every flight here.
-            // is_cargo and the airline allow-list both key off operator_icao, so
-            // without this step they would silently never match anything the server
-            // returns. Derive it locally from the callsign first, exactly as every
-            // other skip-enrichment path does (see applyLocalIdentity) -- info.ident
-            // is already the server's raw `cs` field, the same kind of value
-            // s.callsign carries in Area mode.
-            for (FlightInfo &info : outFlights)
-                applyLocalIdentity(info.ident, info);
-
-            // The server cannot know about the device-side airline allow-list or the
-            // cargo/private classification, so those still run here.
-            applyLocalClassification(outFlights);
-
-            // A single good response clears the penalty entirely -- no gradual
-            // ramp-down. Only worth a log line when it is actually ending a
-            // streak; a healthy server succeeding every cycle should stay quiet.
-            if (_serverConsecutiveFailures > 0)
-                Serial.println("FlightDataFetcher: server recovered; backoff cleared");
-            _serverConsecutiveFailures = 0;
-            _serverBackoffSkipLogged = false;
-            _lastSource = "server";
-            _lastSourceFallback = false;
-            ok = true;
-            return outFlights.size();
-        }
-
-        // A real attempt just failed: escalate. New window, so a future skip
-        // should log again.
-        _serverConsecutiveFailures++;
-        _serverLastFailureMs = millis();
-        _serverBackoffSkipLogged = false;
-        Serial.printf("FlightDataFetcher: server unavailable (%u consecutive failure%s); "
-                      "falling back to adsb.lol, next retry in %lus\n",
-                      (unsigned)_serverConsecutiveFailures,
-                      _serverConsecutiveFailures == 1 ? "" : "s",
-                      serverBackoffMs(_serverConsecutiveFailures) / 1000UL);
-    }
-    else if (!_serverBackoffSkipLogged)
-    {
-        // First skip of this backoff window -- log it once so the serial log
-        // shows why nothing server-related is happening, rather than going
-        // quiet in a way that (per an earlier bare-catch bug in this project)
-        // is indistinguishable from having stopped working. Every later skip
-        // in the same window is expected and silent, not spam.
-        Serial.printf("FlightDataFetcher: server backoff active (%u consecutive failures); "
-                      "skipping probe, falling back to adsb.lol\n",
-                      (unsigned)_serverConsecutiveFailures);
-        _serverBackoffSkipLogged = true;
-    }
-
-    // Fall back to the keyless direct path for THIS cycle rather than failing:
-    // a wall that degrades to callsign-plus-metrics beats one frozen on its
-    // last list. The configured source is left unchanged, so a later cycle --
-    // immediately if backoff isn't active, or once it lapses -- tries the
-    // server again with no user action.
-    //
-    // Defensive, not a fix for an observed leak: every failure path inside
-    // FlightWallServerFetcher::fetchFlights returns before it ever pushes a
-    // row, so outFlights is already empty here (and untouched on the pure-skip
-    // path). Cheap insurance against that invariant changing later without
-    // this call site being revisited.
-    outFlights.clear();
-    // Set BEFORE the call: fetchAreaModeWith records the source name but cannot
-    // know whether reaching it was the plan or a degradation.
-    _lastSourceFallback = true;
-    return fetchAreaModeWith(_adsbLolState ? _adsbLolState : _openSkyState,
-                             g_settings.radiusKm,
-                             outStates, outFlights, ok);
 }
 
 size_t FlightDataFetcher::fetchAreaMode(std::vector<StateVector> &outStates,
                                         std::vector<FlightInfo> &outFlights,
                                         bool &ok)
 {
-    _lastSourceFallback = false;
     BaseStateVectorFetcher *src = activeStateFetcher();
     const double sourceRadiusKm = src == _fr24State
         ? std::max(g_settings.radiusKm, g_settings.fr24WatchRadiusKm)
@@ -490,9 +343,7 @@ size_t FlightDataFetcher::fetchAreaModeWith(BaseStateVectorFetcher *src,
     // ending with 0 flights from here is a legitimate "nothing overhead", not a failure.
     ok = true;
     // Recorded HERE, past the failure return above, so the label always names a
-    // source that actually answered. Covers both callers: fetchAreaMode with the
-    // configured fetcher, and fetchServerMode's fallback with adsb.lol -- which
-    // is the case worth seeing, because the settings still say "server".
+    // source that actually answered.
     _lastSource = sourceNameOf(src);
     const bool adaptiveFr24 = src == _fr24State && g_settings.mode == TrackingMode::Area;
     if (adaptiveFr24)
@@ -656,8 +507,7 @@ size_t FlightDataFetcher::fetchAreaModeWith(BaseStateVectorFetcher *src,
         applyLocalIdentity(s.callsign, info);
 
         // POSITIVE-signal classification plus the hideCargo/allow-list filters —
-        // see classifyAndFilter for the shared rule (also used by the FlightWall
-        // server path via applyLocalClassification).
+        // see classifyAndFilter for the rule.
         if (!classifyAndFilter(info, s.callsign))
             return;
 

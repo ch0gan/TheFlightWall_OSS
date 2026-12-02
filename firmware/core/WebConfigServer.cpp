@@ -172,16 +172,9 @@ void WebConfigServer::handleGetStatus()
     // same vector /api/flights serialises makes them agree by construction.
     doc["flightCount"] = _flights ? (int)_flights->size() : 0;
     doc["note"] = _lastNote;
-    // FlightWall-server-only: schedule or position data was served from cache
-    // after a provider failure on the last cycle. Always false off the server
-    // source. Flights render normally either way -- informational only.
-    doc["serverStale"] = _serverStale;
-    // WHAT THE DEVICE IS ACTUALLY USING, which `positionSource` in the settings
-    // does not tell you: server mode falls back to adsb.lol per-cycle while the
-    // setting still reads "server". Published even when empty so the page can
-    // distinguish "no fetch yet" from old firmware that lacks the field.
+    // The source that actually answered the last fetch. Published even when
+    // empty so the page can distinguish "no fetch yet".
     doc["activeSource"] = _activeSource;
-    doc["sourceFallback"] = _sourceFallback;
     doc["freeHeap"] = (uint32_t)ESP.getFreeHeap();
     // freeHeap ALONE is misleading, and it misled a live diagnosis: the device was
     // failing every fetch with ~174KB free, which reads healthy. What a TLS
@@ -205,9 +198,6 @@ void WebConfigServer::handleGetStatus()
     // `panelBrightness` is applyBrightness()'s output -- 0 means dark for SOME
     // reason -- and the two fields under it name the reasons that exist only in
     // RAM and so appear nowhere in /api/settings.
-    // Which page is being served, so "I changed the UI and nothing happened" is
-    // answerable without guessing. builtin = the copy flashed with the
-    // firmware; server = one downloaded from the FlightWall server.
     doc["fwVersion"] = FirmwareUpdater::runningVersion();
     doc["fwInstalledAt"] = FirmwareUpdater::installedAt();
     doc["buildTarget"] = FirmwareUpdater::buildTarget();
@@ -393,7 +383,6 @@ String WebConfigServer::buildFlightsJson() const
                 o["lat"] = f.lat;
             if (renderable(f.lon))
                 o["lon"] = f.lon;
-            o["pinned"] = f.pinned;
             // The code the ignore list wants, separately from the display
             // name above, so the page can offer "ignore EJA" beside a flight
             // that is on the wall right now rather than asking the person to
@@ -436,22 +425,6 @@ String WebConfigServer::buildFlightsJson() const
                 o["headingDeg"] = (long)f.heading_deg;
             if (renderable(f.vertical_rate_fpm))
                 o["verticalRateFpm"] = (long)f.vertical_rate_fpm;
-            // eta_text/eta_minutes come only from the FlightWall server (empty/NAN
-            // for every OpenSky/adsb.lol flight and any server flight with no
-            // destination), so these are independent of the metrics above -- the
-            // live list is the fastest way to see whether ETA is arriving at all
-            // without staring at the panel. etaText is the server's pre-rounded
-            // display string; etaMin is the unrounded minutes for debugging.
-            if (f.eta_text.length())
-                o["etaText"] = f.eta_text;
-            if (!isnan(f.eta_minutes))
-                o["etaMin"] = (long)f.eta_minutes;
-            // Tracked cards only, for the same reason as the two above: it is
-            // the one field that says a pinned card is being fed real
-            // schedule times, and reading it here beats squinting at a 1px
-            // bar across the room to find out whether the wall got any.
-            if (renderable(f.progress_pct))
-                o["progressPct"] = (long)f.progress_pct;
         }
     }
     String out;
@@ -468,9 +441,7 @@ void WebConfigServer::handleGetRadar()
 {
     JsonDocument doc;
     const bool areaMode = g_settings.mode == TrackingMode::Area;
-    const bool useRadarStates = areaMode &&
-                                g_settings.positionSource != PositionSource::FlightWallServer &&
-                                _radarStates;
+    const bool useRadarStates = areaMode && _radarStates;
     const bool usesWatchRing = useRadarStates &&
                                g_settings.positionSource == PositionSource::FlightRadar24;
     const double displayRadiusKm = g_settings.radiusKm;
@@ -516,7 +487,6 @@ void WebConfigServer::handleGetRadar()
             item["lat"] = flight.lat;
             item["lon"] = flight.lon;
             item["distanceKm"] = flight.distance_km;
-            item["estimated"] = flight.position_estimated;
             if (renderable(flight.heading_deg))
                 item["headingDeg"] = flight.heading_deg;
         }
