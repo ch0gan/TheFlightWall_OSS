@@ -41,6 +41,9 @@ public:
     // framebuffer -- so redraw immediately after calling this.
     void startOutput();
     void displaySplash(); // branded boot screen: wordmark + plane glyph + tagline
+    // Firmware update progress: a plane rolling down a runway bar. pct 0-100;
+    // 100 shows "Restarting". toVersion "1.2.0" or "" when unknown.
+    void displayUpdating(int pct, const String &toVersion = "");
     void showLoading();
 
     // Call right after a fresh flight list is fetched/assigned. Bumps the data

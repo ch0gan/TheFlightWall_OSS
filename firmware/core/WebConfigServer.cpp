@@ -265,7 +265,10 @@ void WebConfigServer::handleOtaUpload()
             if (_otaUploadError.length() == 0 && _otaSignatureSize > 0 && _otaTargetSize > 0 &&
                 FirmwareUpdater::beginLocalUpload(_otaSignature, _otaSignatureSize,
                                                    String(_otaTarget), 0, error))
+            {
                 _otaFirmwareStarted = true;
+                reportUpdate(0);
+            }
             else if (_otaUploadError.length() == 0)
                 _otaUploadError = error.length() ? error : "upload signature and target before firmware";
         }
@@ -303,10 +306,17 @@ void WebConfigServer::handleOtaUpload()
             FirmwareUpdater::abortLocalUpload();
             _otaFirmwareStarted = false;
             _otaUploadError = String("flash write failed: ") + Update.errorString();
+            reportUpdate(-1);
         }
         else if (upload.name == "firmware" && _otaFirmwareStarted)
         {
             _otaFirmwareBytes += upload.currentSize;
+            // Progress against the whole request body: the signature and target
+            // fields ahead of the firmware are a few hundred bytes, so this is
+            // within a percent. Held at 99 until the image is verified.
+            const int total = _server.clientContentLength();
+            int pct = total > 0 ? (int)((uint64_t)_otaFirmwareBytes * 100 / (uint64_t)total) : 0;
+            reportUpdate(pct > 99 ? 99 : pct);
         }
     }
     else if (upload.status == UPLOAD_FILE_END && upload.name == "firmware" &&
@@ -319,6 +329,7 @@ void WebConfigServer::handleOtaUpload()
         FirmwareUpdater::abortLocalUpload();
         _otaFirmwareStarted = false;
         _otaUploadError = "upload was interrupted";
+        reportUpdate(-1);
     }
 }
 
@@ -326,6 +337,7 @@ void WebConfigServer::handleOtaPost()
 {
     auto sendError = [this](int status, const String &error)
     {
+        reportUpdate(-1); // no-op unless the update screen is showing
         JsonDocument doc;
         doc["ok"] = false;
         doc["error"] = error;
@@ -354,6 +366,7 @@ void WebConfigServer::handleOtaPost()
         return;
     }
 
+    reportUpdate(100);
     _server.send(200, "application/json", "{\"ok\":true,\"restarting\":true}");
     delay(300);
     ESP.restart();

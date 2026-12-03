@@ -1915,6 +1915,131 @@ void Hub75Display::displaySplash()
     present();
 }
 
+// Side-view airliner, nose to the right: tail fin up, wing below the body. A
+// top view read as an arrow at this size (tried in the mockups, 2026-12-02).
+static const char *const kUpdatePlaneLarge[11] = {
+    "...............",
+    "##.............",
+    "###............",
+    "####...........",
+    "##############.",
+    "###############",
+    ".#############.",
+    "....#####......",
+    ".....####......",
+    "......##.......",
+    "...............",
+};
+static const char *const kUpdatePlaneSmall[7] = {
+    "#.........",
+    "##........",
+    "#########.",
+    "##########",
+    "..#####...",
+    "...##.....",
+    "..........",
+};
+
+// Firmware update progress, designed as option A on 2026-12-02 ("runway"):
+// amber UPDATING, the version when known, a runway bar whose edge lights turn
+// green behind a rolling plane, and "42% . Don't unplug". Scales down for
+// 32-row panels, and to a single line under 24 rows.
+void Hub75Display::displayUpdating(int pct, const String &toVersion)
+{
+    if (!_canvas)
+        return;
+    if (pct < 0)
+        pct = 0;
+    if (pct > 100)
+        pct = 100;
+
+    const uint16_t white = rgb565(255, 255, 255), soft = rgb565(150, 160, 175),
+                   dim = rgb565(60, 66, 76), amber = rgb565(255, 170, 0),
+                   green = rgb565(30, 200, 90), dkgreen = rgb565(6, 40, 16),
+                   asphalt = rgb565(18, 20, 24);
+    const int W = _matrixWidth, H = _matrixHeight;
+    _canvas->fillScreen(0);
+
+    auto textW = [](const String &s, int size) { return (int)s.length() * 6 * size - size; };
+    auto centered = [&](int16_t y, const String &s, uint16_t c, uint8_t size)
+    {
+        const int w = textW(s, size);
+        _canvas->setTextSize(size);
+        drawTextLine((int16_t)(w < W ? (W - w) / 2 : 0), y, s, c);
+        _canvas->setTextSize(1);
+    };
+    const String pctText = pct >= 100 ? String("Restarting") : String(pct) + "%";
+
+    if (H < 24) // text-only strips
+    {
+        centered((int16_t)((H - 8) / 2), pct >= 100 ? pctText : String("UPDATING ") + pctText, amber, 1);
+        present();
+        return;
+    }
+
+    const bool tall = H >= 64;
+    const String title = "UPDATING";
+    const uint8_t ts = (tall && W >= textW(title, 2)) ? 2 : 1;
+    const int yTitle = tall ? 2 : 0;
+    const int yBar = tall ? 33 : 10;
+    const int RH = tall ? 13 : 9;
+    const int yFoot = tall ? 53 : 23;
+    centered((int16_t)yTitle, title, amber, ts);
+    if (tall && toVersion.length())
+    {
+        const String v = toVersion[0] == 'v' ? toVersion : String("v") + toVersion;
+        centered(20, String("to ") + v, white, 1);
+    }
+
+    // Runway: asphalt, a dashed centerline, edge lights every 5 columns.
+    const int X = W >= 128 ? 6 : 2, RW = W - 2 * X;
+    const int lit = RW * pct / 100;
+    _canvas->fillRect(X, yBar, RW, RH, asphalt);
+    for (int x = X + 3; x < X + RW - 4; x += 8)
+        _canvas->drawFastHLine(x, yBar + RH / 2, 4, dim);
+    if (lit)
+    {
+        _canvas->fillRect(X, yBar, lit, RH, dkgreen);
+        _canvas->drawFastHLine(X, yBar + RH / 2, lit, green);
+    }
+    for (int x = X + 1; x < X + RW; x += 5)
+    {
+        const uint16_t c = x < X + lit ? green : dim;
+        _canvas->drawPixel(x, yBar, c);
+        _canvas->drawPixel(x, yBar + RH - 1, c);
+    }
+
+    // The plane, nose at the leading edge of the lit part.
+    const char *const *sprite = tall ? kUpdatePlaneLarge : kUpdatePlaneSmall;
+    const int sw = (int)strlen(sprite[0]), sh = tall ? 11 : 7;
+    int px = X + lit - sw + 1;
+    if (px < X)
+        px = X;
+    if (px > X + RW - sw)
+        px = X + RW - sw;
+    const int py = yBar + (RH - sh) / 2;
+    for (int r = 0; r < sh; r++)
+        for (int k = 0; k < sw; k++)
+            if (sprite[r][k] == '#')
+                _canvas->drawPixel(px + k, py + r, white);
+
+    // "42%  .  Don't unplug" when it fits, otherwise just the percentage.
+    const String note = "Don't unplug";
+    const int lw = textW(pctText, 1), nw = textW(note, 1);
+    if (pct < 100 && lw + 11 + nw <= W)
+    {
+        const int x = (W - (lw + 11 + nw)) / 2;
+        drawTextLine((int16_t)x, (int16_t)yFoot, pctText, white);
+        _canvas->fillRect(x + lw + 5, yFoot + 3, 2, 2, dim); // the font has no middle dot
+        drawTextLine((int16_t)(x + lw + 11), (int16_t)yFoot, note, soft);
+    }
+    else
+    {
+        centered((int16_t)yFoot, pctText, white, 1);
+    }
+    present();
+}
+
 void Hub75Display::displayMessage(const String &message)
 {
     if (!_canvas)

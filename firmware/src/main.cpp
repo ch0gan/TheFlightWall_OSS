@@ -820,6 +820,50 @@ static bool fetchSuppressedWhileDark()
  * outright. Reported in /api/status, so it can be read
  * without a cable -- which matters because a crash takes the cable away too.
  */
+// ---- Firmware update screen ---------------------------------------------------
+// Both update paths report here: ArduinoOTA (an upload from a PC) and the web
+// page's firmware upload. Redraws only when the percentage changes.
+static int g_updatePct = -1;
+
+static void showUpdateProgress(int pct)
+{
+    if (pct == g_updatePct)
+        return;
+    if (g_updatePct < 0)
+    {
+        // First frame: make sure the panel is visible even if it was dark
+        // (night, light sensor, or the off button) -- an update in progress
+        // is worth seeing. Normal brightness comes back after a failure via
+        // applyBrightness(); success restarts the board anyway.
+        if (g_appliedBrightness <= 0)
+        {
+            g_display.setBrightness(g_settings.brightness ? g_settings.brightness : 40);
+            g_appliedBrightness = -1; // force applyBrightness() to re-apply later
+        }
+        Serial.println("[update] started");
+    }
+    g_updatePct = pct;
+    g_display.displayUpdating(pct);
+}
+
+static void showUpdateFailed(const char *why)
+{
+    Serial.printf("[update] failed: %s\n", why ? why : "");
+    g_updatePct = -1;
+    g_display.displayMessage("Update failed");
+    // The message stays until the next normal redraw.
+    g_appliedBrightness = -1;
+}
+
+// Web upload callback: 0-100 is progress, a negative value means it failed.
+static void onWebUpdateProgress(int pct)
+{
+    if (pct < 0)
+        showUpdateFailed("web upload");
+    else
+        showUpdateProgress(pct);
+}
+
 static const char *resetReasonText()
 {
     switch (esp_reset_reason())
@@ -894,6 +938,18 @@ void setup()
         {
             ArduinoOTA.setHostname(kMdnsHostname);
             ArduinoOTA.setPassword(FW_OTA_PASSWORD);
+            // These run inside ArduinoOTA.handle(), on loopTask, so drawing is safe.
+            ArduinoOTA.onStart([]() { showUpdateProgress(0); });
+            ArduinoOTA.onProgress([](unsigned int done, unsigned int total)
+                                  {
+                int pct = total ? (int)((uint64_t)done * 100 / total) : 0;
+                showUpdateProgress(pct > 99 ? 99 : pct); });
+            ArduinoOTA.onEnd([]() { showUpdateProgress(100); });
+            ArduinoOTA.onError([](ota_error_t err)
+                               {
+                char why[24];
+                snprintf(why, sizeof(why), "ArduinoOTA error %d", (int)err);
+                showUpdateFailed(why); });
             ArduinoOTA.begin();
             g_arduinoOtaEnabled = true;
             Serial.println("ArduinoOTA: enabled");
@@ -935,6 +991,7 @@ void setup()
     // is fixed (global), so it stays valid across the std::move in doFetchAndRender.
     // /api/flights serializes from this on demand instead of every fetch cycle.
     g_web.setFlights(&g_lastFlights);
+    g_web.setUpdateProgressHandler(onWebUpdateProgress);
     g_web.begin(g_apMode, g_apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString());
 
     g_adsbdb.setHttp(&g_http);

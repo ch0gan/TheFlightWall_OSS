@@ -49,6 +49,9 @@ public:
     // We store a pointer to the long-lived global flights vector and serialize
     // it on demand in handleGetFlights(), rather than re-serializing every fetch.
     void setFlights(const std::vector<FlightInfo> *flights) { _flights = flights; }
+    // Called during a web firmware upload: 0-100 for progress (100 = about to
+    // restart), a negative value if the update failed. main.cpp draws the screen.
+    void setUpdateProgressHandler(void (*fn)(int pct)) { _onUpdateProgress = fn; }
     void setRadarStates(const std::vector<StateVector> *states) { _radarStates = states; }
     // Note only. The flight COUNT is no longer pushed: it is derived from the
     // same vector /api/flights serialises, so the two cannot disagree.
@@ -141,6 +144,16 @@ private:
     char _otaTarget[32] = {};
     size_t _otaTargetSize = 0;
     size_t _otaFirmwareBytes = 0;
+    void (*_onUpdateProgress)(int pct) = nullptr;
+    bool _updateShown = false; // the update screen is up, so a failure must clear it
+    void reportUpdate(int pct)
+    {
+        if (pct < 0 && !_updateShown)
+            return; // nothing on screen to take down
+        _updateShown = pct >= 0;
+        if (_onUpdateProgress)
+            _onUpdateProgress(pct);
+    }
     String _otaUploadError;
     bool _otaFirmwareStarted = false;
 

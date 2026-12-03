@@ -363,6 +363,18 @@ static std::vector<Scene> buildScenes()
     s.push_back({"card-textonly", "Text-only card, 128x8 (panel under 16 rows)", P128x8, [](Hub75Display &d)
                  { showCard(d, unitedFlight()); }});
 
+    s.push_back({"updating", "Firmware update, 42%, new version known", P128x64, [](Hub75Display &d)
+                 { d.displayUpdating(42, "1.2.0"); }});
+    s.push_back({"updating-noversion", "Firmware update from a PC upload (version unknown), 8%", P128x64, [](Hub75Display &d)
+                 { d.displayUpdating(8); }});
+    s.push_back({"updating-done", "Firmware update finished: restarting", P128x64, [](Hub75Display &d)
+                 { d.displayUpdating(100, "1.2.0"); }});
+    s.push_back({"updating-128x32", "Firmware update on a 128x32 panel, 63%", P128x32, [](Hub75Display &d)
+                 { d.displayUpdating(63, "1.2.0"); }});
+    s.push_back({"updating-64x32", "Firmware update on a 64x32 panel, 63%", P64x32, [](Hub75Display &d)
+                 { d.displayUpdating(63); }});
+    s.push_back({"updating-64x64", "Firmware update on a 64x64 panel, 63%", P64x64, [](Hub75Display &d)
+                 { d.displayUpdating(63, "1.2.0"); }});
     s.push_back({"noflights-clock", "No flights: clock (10:42 AM, EST5EDT)", P128x64, [](Hub75Display &d)
                  { showNoFlights(d, "clock", {}); }});
     s.push_back({"noflights-funfact", "No flights: fun fact", P128x64, [](Hub75Display &d)
