@@ -1254,6 +1254,8 @@ void loop()
 
     if (fetchSuppressedWhileDark())
     {
+        g_web.setFetchTiming(2, 0, 0);
+        g_display.setFetchTiming(2, 0, 0);
         delay(5);
         return;
     }
@@ -1313,6 +1315,15 @@ void loop()
         // cycleSeconds between network fetches.
         g_lastRenderMs = now;
         g_display.displayFlights(g_lastFlights);
+    }
+
+    // The radar countdowns: the web card and the radar-with-info sweep hand.
+    {
+        const unsigned long waited = millis() - g_lastFetchMs;
+        const uint32_t remaining = g_lastFetchMs == 0 || waited >= intervalMs ? 0 : (uint32_t)(intervalMs - waited);
+        const uint8_t state = g_fetchRunning ? 1 : 0;
+        g_web.setFetchTiming(state, (uint32_t)intervalMs, remaining);
+        g_display.setFetchTiming(state, (uint32_t)g_lastFetchMs, (uint32_t)intervalMs);
     }
 
     delay(10);

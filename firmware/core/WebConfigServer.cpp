@@ -475,6 +475,10 @@ void WebConfigServer::handleGetRadar()
     doc["innerBandKm"] = g_settings.fr24InnerBandKm;
     doc["distanceUnit"] = g_settings.distanceUnit;
     doc["usesWatchRing"] = usesWatchRing;
+    JsonObject next = doc["nextCheck"].to<JsonObject>();
+    next["state"] = _fetchState == 1 ? "checking" : _fetchState == 2 ? "paused" : "waiting";
+    next["intervalMs"] = _fetchIntervalMs;
+    next["remainingMs"] = _fetchRemainingMs;
     JsonArray aircraft = doc["aircraft"].to<JsonArray>();
 
     if (useRadarStates)

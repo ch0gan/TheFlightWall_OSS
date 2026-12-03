@@ -101,6 +101,10 @@ It refuses to start if its canned settings payload is missing any field
 `loadSettings()` reads: an incomplete stub makes the page throw partway and leaves
 Save disabled, which looks exactly like the bug you would be testing for.
 
+### Design decisions
+
+For the screen and web UI designs chosen so far, and the options considered, see [docs/design-decisions.md](docs/design-decisions.md).
+
 ### Notes
 - OpenSky OAuth is required for `states/all`. Token auto-refreshes with a safety skew.
 - Display uses a HUB75 RGB matrix via `ESP32-HUB75-MatrixPanel-DMA`; set the pin map in `config/HardwareConfiguration.h` and the panel width/height/chain from the web UI.

@@ -383,10 +383,15 @@ static std::vector<Scene> buildScenes()
                  { showNoFlights(d, "funfact", {}, 7000 * 6); }});
     s.push_back({"noflights-radar", "No flights: radar (centered)", P128x64, [](Hub75Display &d)
                  { showNoFlights(d, "radar", nearbySky()); }});
-    s.push_back({"noflights-radarinfo", "No flights: radar with info panel", P128x64, [](Hub75Display &d)
-                 { showNoFlights(d, "radarinfo", nearbySky()); }});
+    // Sweep hand: checks every 30 s, started at 100000 ms.
+    s.push_back({"noflights-radarinfo", "No flights: radar with info panel, next check in 24 of 30 s", P128x64, [](Hub75Display &d)
+                 { d.setFetchTiming(0, 100000, 30000); showNoFlights(d, "radarinfo", nearbySky(), 106000); }});
+    s.push_back({"noflights-radarinfo-late", "No flights: radar with info panel, next check in 6 of 30 s", P128x64, [](Hub75Display &d)
+                 { d.setFetchTiming(0, 100000, 30000); showNoFlights(d, "radarinfo", nearbySky(), 124000); }});
+    s.push_back({"noflights-radarinfo-checking", "No flights: radar with info panel, check running (sweep at north)", P128x64, [](Hub75Display &d)
+                 { d.setFetchTiming(1, 100000, 30000); showNoFlights(d, "radarinfo", nearbySky(), 131000); }});
     s.push_back({"noflights-radarinfo-empty", "No flights: radar with info panel, empty sky", P128x64, [](Hub75Display &d)
-                 { showNoFlights(d, "radarinfo", {}); }});
+                 { d.setFetchTiming(0, 100000, 30000); showNoFlights(d, "radarinfo", {}, 115000); }});
     s.push_back({"noflights-radarwide", "No flights: radar scaled to the panel width", P128x64, [](Hub75Display &d)
                  { showNoFlights(d, "radarwide", nearbySky()); }});
     s.push_back({"noflights-radarzoom", "No flights: radar zoomed, Flightradar24 range (amber ticks = farther out)", P128x64, [](Hub75Display &d)

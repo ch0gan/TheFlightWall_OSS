@@ -55,6 +55,12 @@
   .radar-readout { display:grid; gap:8px; padding-top:4px; }
   .radar-legend { display:grid; gap:7px; font-size:12px; color:var(--muted); }
   .radar-legend-row { display:flex; align-items:center; gap:8px; }
+  .radar-counts { border-collapse:collapse; width:100%; font-size:12px; }
+  .radar-counts th { color:var(--muted); font-weight:600; text-align:left; padding:4px; }
+  .radar-counts td { border-top:1px solid var(--line); padding:5px 4px; color:var(--muted); }
+  .radar-counts .n { text-align:right; color:var(--fg); font-weight:600; font-variant-numeric:tabular-nums; }
+  .radar-next { margin-top:6px; font-size:12px; color:var(--muted); }
+  .radar-next-time { display:block; font-size:26px; font-weight:600; line-height:1.2; color:var(--fg); font-variant-numeric:tabular-nums; }
   .radar-swatch { width:10px; height:10px; flex:none; border-radius:50%; background:var(--swatch); }
   .radar-note { color:var(--muted); font-size:12px; }
   .tabs { display:flex; gap:4px; margin-right:auto; }
@@ -157,6 +163,11 @@
         <div class="radar-readout">
           <span id="radarState" class="pill">Waiting for position data</span>
           <div id="radarLegend" class="radar-legend"></div>
+          <div id="radarNext" class="radar-next" hidden>
+            Next check
+            <span id="radarNextText" class="radar-next-time"></span>
+            <span id="radarNextEvery"></span>
+          </div>
           <small id="radarNote" class="radar-note"></small>
         </div>
       </div>
@@ -959,7 +970,7 @@ function renderFlightCards(flights){
   requestAnimationFrame(()=>{ fitPanelPreviews(); loadPanelLogos(); drawMiniRadarPreviews(); });
 }
 
-let radarBusy=false,latestRadarData=null;
+let radarBusy=false,latestRadarData=null,radarNextCheck=null;
 function radarBearingDegrees(centerLat,centerLon,lat,lon){
   const toRadians=value=>value*Math.PI/180;
   const lat1=toRadians(centerLat),lat2=toRadians(lat),deltaLon=toRadians(lon-centerLon);
@@ -1039,14 +1050,43 @@ function renderAreaRadar(data){
   $('radarNote').textContent=data.usesWatchRing
     ? 'FR24 watch-ring aircraft are included; '+shapeNote
     : 'Only aircraft with available positions are shown; '+shapeNote;
-  const legend=data.usesWatchRing?[
-    ['#58e39a',`Display radius · ${formatDistance(displayKm)}`],
-    ['#a5c96b',`Inner edge · ${formatDistance(innerKm)}`],
-    ['#f0b45c',`Outer edge · ${formatDistance(outerKm)}`],
-    ['#43c6d3',`Watch radius · ${formatDistance(watchKm)}`]
-  ]:[['#58e39a',`Display radius · ${formatDistance(displayKm)}`]];
-  $('radarLegend').innerHTML=legend.map(([color,label])=>`<div class="radar-legend-row"><span class="radar-swatch" style="--swatch:${color}"></span><span>${esc(label)}</span></div>`).join('');
+  // One row per ring, nearest first, counting the aircraft inside it, so the
+  // last row is the total.
+  const rings=(data.usesWatchRing?[
+    ['#a5c96b','Inner edge',innerKm],
+    ['#58e39a','Display',displayKm],
+    ['#f0b45c','Outer edge',outerKm],
+    ['#43c6d3','Watch',watchKm]
+  ]:[['#58e39a','Display',displayKm]]).sort((a,b)=>a[2]-b[2]);
+  const kmOf=f=>panelMetric(f.distanceKm)?Number(f.distanceKm)
+    :radarDistanceKm(Number(data.centerLat),Number(data.centerLon),Number(f.lat),Number(f.lon));
+  const distances=points.map(kmOf);
+  $('radarLegend').innerHTML='<table class="radar-counts"><thead><tr><th>Radius</th><th></th><th class="n">Aircraft</th></tr></thead><tbody>'+
+    rings.map(([color,label,km])=>`<tr><td><span class="radar-legend-row"><span class="radar-swatch" style="--swatch:${color}"></span>${esc(label)}</span></td>`+
+      `<td>${esc(formatDistance(km))}</td><td class="n">${distances.filter(d=>d<=km).length}</td></tr>`).join('')+
+    '</tbody></table>';
+  radarNextCheck=data.nextCheck?{...data.nextCheck,at:performance.now()}:null;
+  renderRadarNext();
 }
+
+// The countdown ticks here between radar polls (every 5 s), starting from
+// the device's own count at the last poll.
+function renderRadarNext(){
+  const box=$('radarNext'),n=radarNextCheck;
+  box.hidden=!n||!(Number(n.intervalMs)>0||n.state==='paused');
+  if(box.hidden) return;
+  const interval=Number(n.intervalMs)||0;
+  const left=Math.max(0,(Number(n.remainingMs)||0)-(performance.now()-n.at));
+  let text;
+  if(n.state==='paused') text='Paused';
+  else if(n.state==='checking') text='Checking';
+  else if(left<500) text='Due';
+  else { const secs=Math.ceil(left/1000); text=`${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`; }
+  $('radarNextText').textContent=text;
+  $('radarNextEvery').textContent=n.state==='paused'?'panel is dark'
+    :interval?`every ${Math.round(interval/1000)} seconds`:'';
+}
+setInterval(()=>{ if(radarNextCheck&&$('areaRadarSection').open) renderRadarNext(); },1000);
 
 async function refreshRadarData(){
   if(radarBusy) return;

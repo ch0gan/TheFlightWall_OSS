@@ -23,6 +23,15 @@ public:
     void clear() override;
     void displayFlights(const std::vector<FlightInfo> &flights) override;
     void setRadarStates(const std::vector<StateVector> *states) { _radarStates = states; }
+    // Drives the radar-with-info sweep hand, which reaches north when the next
+    // flight check is due. state: 0 waiting, 1 checking now, 2 paused.
+    // startMs is the millis() the current wait began.
+    void setFetchTiming(uint8_t state, uint32_t startMs, uint32_t intervalMs)
+    {
+        _fetchState = state;
+        _fetchStartMs = startMs;
+        _fetchIntervalMs = intervalMs;
+    }
     void displayMessage(const String &message);
 
     // Halt the HUB75 DMA engine. The panel goes dark and STAYS dark until the
@@ -69,6 +78,10 @@ private:
     MatrixPanel_I2S_DMA *_panel = nullptr;
     GFXcanvas16 *_canvas = nullptr;
     const std::vector<StateVector> *_radarStates = nullptr;
+    uint8_t _fetchState = 2; // paused until main.cpp reports, so no sweep is drawn
+    uint32_t _fetchStartMs = 0;
+    uint32_t _fetchIntervalMs = 0;
+    int sweepStep() const; // 0..kSweepSteps-1, or -1 for no sweep
 
     uint16_t _matrixWidth = 0;
     uint16_t _matrixHeight = 0;

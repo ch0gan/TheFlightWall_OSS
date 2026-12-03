@@ -53,6 +53,14 @@ public:
     // restart), a negative value if the update failed. main.cpp draws the screen.
     void setUpdateProgressHandler(void (*fn)(int pct)) { _onUpdateProgress = fn; }
     void setRadarStates(const std::vector<StateVector> *states) { _radarStates = states; }
+    // When the next flight check runs, for the radar card's countdown.
+    // state: 0 waiting, 1 checking now, 2 paused (panel dark).
+    void setFetchTiming(uint8_t state, uint32_t intervalMs, uint32_t remainingMs)
+    {
+        _fetchState = state;
+        _fetchIntervalMs = intervalMs;
+        _fetchRemainingMs = remainingMs;
+    }
     // Note only. The flight COUNT is no longer pushed: it is derived from the
     // same vector /api/flights serialises, so the two cannot disagree.
     void setLastNote(const String &note);
@@ -123,6 +131,9 @@ private:
     String _ip;
     const std::vector<FlightInfo> *_flights = nullptr;
     const std::vector<StateVector> *_radarStates = nullptr;
+    uint8_t _fetchState = 0;
+    uint32_t _fetchIntervalMs = 0;
+    uint32_t _fetchRemainingMs = 0;
     String _lastNote;
     String _activeSource;
     bool _fr24WatchCountsValid = false;

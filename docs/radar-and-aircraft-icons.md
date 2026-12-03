@@ -78,6 +78,29 @@ Aircraft are coloured by where they are: inside the display radius, between the 
 
 Under the other position sources, the radar shows only the display-radius ring, because those sources don't use a watch ring.
 
+#### Aircraft counts and the next check
+
+![Area radar card with the aircraft count table and the next-check countdown](../firmware/docs/design-decisions/2026-12-03-radar-countdown/web-card.png)
+
+Beside the radar, a table lists each ring, nearest first, with its distance and the number of aircraft inside it. Each count includes the rings inside it, so the last row is the total on the radar.
+
+Under the table, **Next check** shows when the device fetches flights again. The page asks the device for its timing every 5 seconds and counts down on its own between those requests.
+
+| Large text | Line under it | When it shows | Why |
+|---|---|---|---|
+| A time, such as **0:24** | every 30 seconds | The device is waiting for the next check. | The normal state. The time is minutes and seconds. |
+| **Due** | every 30 seconds | The page's countdown reached zero, but the device's last report didn't say a check had started. | Usually lasts up to 5 seconds, until the page's next request shows **Checking**. It also appears right after you save settings, because saving starts a check at once. |
+| **Checking** | every 30 seconds | The device reported that it's fetching flights. | A check takes a few seconds. The page can show **Checking** for up to 5 seconds after the check ends, until its next request. |
+| **Paused** | panel is dark | The panel is off, from the schedule, the light sensor, or the **A** button. | The device doesn't fetch flights while the panel is dark. |
+
+The interval in "every N seconds" can change:
+
+- **FR24 approach polling:** under Flightradar24 in Area mode, the interval follows the nearest aircraft. For details, see [FR24 approach polling](#fr24-approach-polling).
+- **Backoff:** after failed or empty fetches in a row, the device waits longer, up to 300 seconds, and the line shows the longer interval.
+- **Start point:** the countdown starts when the previous check finishes, so a full cycle is the interval plus the time the check takes.
+
+The countdown is hidden when the device runs firmware without this timing, or before the device has reported it.
+
 ### FR24 approach polling
 
 ![FR24 approach polling settings: three distances, four intervals, and live band counts](../images/radar-fr24-approach-polling.png)
@@ -115,7 +138,7 @@ The **When no flights** setting, under **Display**, has four radar screens. They
 | Setting | Value | Layout |
 |---|---|---|
 | **Radar — centered** | `radar` | A round scope in the middle. The clock, the aircraft count, the range, and the nearest aircraft's distance and direction sit in the four corners. |
-| **Radar — with nearest aircraft** | `radarinfo` | The scope on the left, with a text panel on the right: the clock, the count, and the nearest aircraft's callsign, distance, and direction. |
+| **Radar — with nearest aircraft** | `radarinfo` | The scope on the left, with a text panel on the right: the clock, the count, and the nearest aircraft's callsign, distance, and direction. A sweep hand turns once per fetch interval and points north when the next check is due. It stays at north while a check runs and doesn't appear while the panel is dark. |
 | **Radar — full width** | `radarwide` | The scope scaled to the panel width, so the range reaches the left and right edges. Aircraft far to the north or south fall off the panel. |
 | **Radar — zoomed** | `radarzoom` | A centered scope that shows 60% of the range, but never less than the display radius. Aircraft farther out appear as amber ticks on the rim, in their direction. |
 
@@ -132,12 +155,12 @@ The range is the FR24 watch radius under Flightradar24 in Area mode, and the dis
 |---|---|
 | `firmware/adapters/Hub75Display.cpp` | `drawMiniRadar()`, the Mini card layout changes, `drawRadarScreen()` for the four no-flights layouts, and `drawRadarMark()`, which both radars use to draw an aircraft. |
 | `firmware/utils/FetchCadence.h` | `fr24ApproachIntervalMs()`, the band-to-interval rule. |
-| `firmware/src/main.cpp` | Chooses the next interval and passes radar positions to the display and web server. |
+| `firmware/src/main.cpp` | Chooses the next interval, and passes radar positions and the next-check timing to the display and web server. |
 | `firmware/core/FlightDataFetcher.cpp` | Fetches the watch radius, collects radar positions, and keeps watch-ring aircraft off the cards. |
 | `firmware/adapters/FlightRadar24Fetcher.cpp` | Counts eligible aircraft per band. |
 | `firmware/core/Settings.h`, `Settings.cpp` | `showRadar`, the radar colours and shape, and the `fr24*` tracking settings. |
-| `firmware/core/WebConfigServer.cpp` | `GET /api/radar` and the band counts in `GET /api/status`. |
-| `firmware/data/index.html` | The Area radar card, the mini radar preview, and the settings controls. |
+| `firmware/core/WebConfigServer.cpp` | `GET /api/radar`, including its `nextCheck` timing, and the band counts in `GET /api/status`. |
+| `firmware/data/index.html` | The Area radar card with its count table and next-check countdown, the mini radar preview, and the settings controls. |
 | `firmware/test/test_fetchcadence.cpp` | Host tests for the interval rule. |
 
 ## Card field options

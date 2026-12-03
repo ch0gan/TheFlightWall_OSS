@@ -26,3 +26,11 @@ For any change to what the LED panel shows, run
 show the owner the affected PNGs from `tools/preview/out/` before they
 flash. Add a scene to `tools/preview/preview.cpp` for each new screen or
 state.
+
+## Design decisions
+
+Record each UI choice the owner makes in `docs/design-decisions.md`, with
+the chosen design's images in `docs/design-decisions/<date>-<topic>/`.
+Serve mockup galleries with `python -m http.server 8765 --bind 127.0.0.1
+--directory .` from this folder, and link
+`http://localhost:8765/tools/preview/out/mockups/<topic>/index.html`.

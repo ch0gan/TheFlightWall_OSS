@@ -1347,6 +1347,10 @@ Hub75Display::NoFlightsFrame Hub75Display::noFlightsFrame() const
             localtime_r(&now, &tmv);
             f.key += (long)tmv.tm_hour * 60L + tmv.tm_min;
         }
+        // The info layout's sweep hand moves between fetches, so each sweep
+        // step is its own frame. 1440 keeps it clear of the minute of day.
+        if (f.radarStyle == RadarInfo)
+            f.key += 1440L * (sweepStep() + 1);
         return f;
     }
     if (!wantClock && !wantFact)
@@ -1384,6 +1388,23 @@ Hub75Display::NoFlightsFrame Hub75Display::noFlightsFrame() const
     }
 
     return f; // plain clock, not synced -> dots, and dots never animate
+}
+
+// Where the radar-with-info sweep hand points: one step per kSweepSteps of
+// the wait for the next flight check. The last step is north, so the hand
+// reaches 12 o'clock when the check is due and stays there while it runs.
+static const int kSweepSteps = 90; // 4 degrees each
+
+int Hub75Display::sweepStep() const
+{
+    if (_fetchState == 2 || _fetchIntervalMs == 0)
+        return -1;
+    if (_fetchState == 1)
+        return kSweepSteps - 1;
+    const uint32_t elapsed = (uint32_t)millis() - _fetchStartMs;
+    if (elapsed >= _fetchIntervalMs)
+        return kSweepSteps - 1;
+    return (int)((uint64_t)elapsed * kSweepSteps / _fetchIntervalMs);
 }
 
 // Recompose key for the active no-flights mode. -1 means static.
@@ -1591,6 +1612,21 @@ void Hub75Display::drawRadarScreen(uint8_t style)
                                    cy - (int16_t)lround(cos(a) * (rRim - k)), rimTickColor);
         }
     };
+    // Radar-with-info only: a sweep hand that turns once per fetch interval
+    // and reaches north when the next flight check is due. Drawn before the
+    // aircraft so it never hides one. A short fading trail follows it.
+    const int sweep = style == RadarInfo ? sweepStep() : -1;
+    if (sweep >= 0)
+    {
+        const double deg = (sweep + 1) * (360.0 / kSweepSteps);
+        for (int t = 3; t >= 0; t--)
+        {
+            const double a = degreesToRadians(deg - t * 7.0);
+            const uint8_t lv = (uint8_t)(220 - t * 55);
+            _canvas->drawLine(cx, cy, cx + (int16_t)lround(sin(a) * (rRim - 1)),
+                              cy - (int16_t)lround(cos(a) * (rRim - 1)), rgb565(0, lv, lv / 2));
+        }
+    }
     for (size_t i = 0; i < blips.size(); i++)
         if (i != nearest)
             plot(blips[i], false);
