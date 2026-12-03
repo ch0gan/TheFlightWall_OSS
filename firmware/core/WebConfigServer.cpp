@@ -12,6 +12,7 @@ Purpose: Implementation of the on-device configuration & control web server.
 #include "utils/ServerJson.h" // renderable()
 #include "core/FirmwareUpdater.h"
 #include "core/ApiCallStats.h"
+#include "core/ClockLog.h"
 #include "core/GenericTiles.h"
 #include "utils/FlightClassify.h" // logoCandidates(), shared with the LED
 
@@ -193,6 +194,8 @@ void WebConfigServer::handleGetStatus()
     doc["lightLevel"] = _lightLevel;
     doc["otaError"] = _lastOtaError;
     doc["resetReason"] = _resetReason;
+    // Clock state plus the restart/sync history that survives power loss.
+    ClockLog::toJson(doc["clock"].to<JsonObject>());
     doc["lightDark"] = _lightDark;
     // Why the panel looks the way it does, resolved rather than configured.
     // `panelBrightness` is applyBrightness()'s output -- 0 means dark for SOME

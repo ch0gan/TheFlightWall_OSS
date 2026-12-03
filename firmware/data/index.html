@@ -57,6 +57,9 @@
   .radar-legend-row { display:flex; align-items:center; gap:8px; }
   .radar-swatch { width:10px; height:10px; flex:none; border-radius:50%; background:var(--swatch); }
   .radar-note { color:var(--muted); font-size:12px; }
+  .clock-history { margin-top:10px; color:var(--muted); font-size:12px; }
+  .clock-history ul { margin:4px 0 0; padding-left:18px; }
+  .clock-history .warn { color:var(--warn); }
   .flight-pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; align-items:stretch; }
   .flight { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:0; font-size:13px; min-width:0; }
   .flight b { color:#fff; } .flight span { color:var(--muted); }
@@ -148,6 +151,7 @@
   <details class="card">
     <summary>Status</summary>
     <div id="status" class="bar"><span class="pill">loading…</span></div>
+    <div id="clockHistory" class="clock-history"></div>
   </details>
 
   <details class="card">
@@ -1400,6 +1404,7 @@ async function scanWifi(){
         (s.fwPendingVerify ? ' · awaiting validation' : '');
       $('status').appendChild(fw);
     }
+    if(s.clock) renderClock(s.clock);
     // Board-specific pins, reported by the device (the ESP32 and S3 maps differ).
     if('i2cSda' in s){ const p=$('i2cPins'); if(p) p.textContent = `SDA ${s.i2cSda} / SCL ${s.i2cScl}`; }
     if('adc1Min' in s){ const a=$('adc1Range'); if(a) a.textContent = `${s.adc1Min}-${s.adc1Max}`; }
@@ -1420,6 +1425,54 @@ async function scanWifi(){
     renderFlightCards(f);
   }catch(e){}
   if($('areaRadarSection').open || (settingsLoaded && $('showRadar').checked)) refreshRadarData();
+}
+
+// ---- Clock ------------------------------------------------------------------
+// One pill for the clock's state, plus the restart/sync history the device
+// keeps in flash. Offsets are measured at the moment of each sync: positive
+// means the wall was behind. Times show in this browser's time zone.
+function fmtDuration(sec){
+  sec=Math.abs(Math.round(sec));
+  if(sec<60) return `${sec} s`;
+  const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60);
+  return h ? `${h} h ${m} min` : `${m} min`;
+}
+function renderClock(c){
+  const pill=document.createElement('span');
+  pill.className='pill';
+  if(!c.set){
+    pill.textContent='clock not set'; pill.className='pill off';
+  }else if(!c.lastSync){
+    pill.textContent='clock not synced since restart';
+  }else{
+    const age=Number(c.now)-Number(c.lastSync);
+    pill.textContent=`clock synced ${fmtDuration(age)} ago`;
+    if(age>3*3600) pill.className='pill off';
+  }
+  $('status').appendChild(pill);
+
+  const ev=Array.isArray(c.events)?c.events:[];
+  if(!ev.length){ $('clockHistory').innerHTML=''; return; }
+  const when=at=>at>0
+    ? new Date(at*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+    : 'time unknown';
+  const rows=ev.map(e=>{
+    let text, warn=false;
+    if(e.k==='boot'){
+      text=`Restarted (${esc(e.r||'unknown reason')})`;
+    }else{
+      text='Time synced';
+      if(!('off' in e)) text+=', clock was not set';
+      else if(Math.abs(e.off)<2) text+=', clock was correct';
+      else{
+        text+=`, clock was ${fmtDuration(e.off)} ${e.off>0?'behind':'ahead'}`;
+        warn=Math.abs(e.off)>=60;
+      }
+      if('gap' in e && e.gap>2*3600) text+=` (first sync in ${fmtDuration(e.gap)})`;
+    }
+    return `<li${warn?' class="warn"':''}>${when(e.at)}: ${text}</li>`;
+  });
+  $('clockHistory').innerHTML=`Recent restarts and time syncs<ul>${rows.join('')}</ul>`;
 }
 
 // ---- Airlines to ignore -----------------------------------------------------

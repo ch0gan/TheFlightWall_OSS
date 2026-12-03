@@ -33,6 +33,8 @@ Run loop:
 #include <ArduinoJson.h>
 #include "core/Settings.h"
 #include "core/ApiCallStats.h"
+#include "core/ClockLog.h"
+#include "utils/ClockValid.h"
 #include "config/WiFiConfiguration.h"
 #include "core/FirmwareUpdater.h"
 #include "core/HttpJson.h"
@@ -370,10 +372,10 @@ static void startSetupAp()
 static int localHourNow()
 {
     time_t now = time(nullptr);
-    if (now < 100000) // not synced yet
+    if (!clockIsSet(now)) // not synced yet
         return -1;
     struct tm tmv;
-    localtime_r(&now, &tmv); // TZ-aware, DST included — see configTzTime in setup()
+    localtime_r(&now, &tmv); // TZ-aware, DST included — see ClockLog::startSync
     return tmv.tm_hour;
 }
 
@@ -852,6 +854,7 @@ void setup()
     Serial.printf("[boot] PSRAM: size=%u found=%d\n", (unsigned)ESP.getPsramSize(), (int)psramFound());
 
     g_settings.begin();
+    ClockLog::begin(resetReasonText());
     g_console.begin();
     g_console.setLightSensor(&g_light); // `light` command reads it live over serial
 
@@ -902,8 +905,9 @@ void setup()
         // NTP for brightness scheduling (UTC; offset applied locally).
         // configTzTime (not configTime) so libc owns the zone: it setenv()s TZ and
         // tzset()s, after which localtime_r handles DST transitions itself. The old
-        // fixed offset had no DST information at all.
-        configTzTime(g_settings.schedule.timezone.c_str(), "pool.ntp.org", "time.nist.gov");
+        // fixed offset had no DST information at all. loop() calls this again on
+        // every WiFi reconnect, so a dropped link gets a fresh sync right away.
+        ClockLog::startSync(g_settings.schedule.timezone.c_str());
 
         // Optionally seed the Area-mode center from IP geolocation.
         if (g_settings.autoLocateOnBoot)
@@ -961,6 +965,7 @@ void setup()
 void loop()
 {
     g_console.poll();
+    ClockLog::poll();
     handleButtons();
 
     // Flush button-driven settings ~10s after the last change. See markSettingsDirty:
@@ -1066,6 +1071,13 @@ void loop()
     {
         if (WiFi.status() == WL_CONNECTED)
         {
+            // Back from a drop: ask for the time again now instead of waiting
+            // out the SNTP client's hourly poll.
+            if (g_wifiDownSinceMs != 0)
+            {
+                Serial.println("[clock] WiFi back; requesting a time sync");
+                ClockLog::startSync(g_settings.schedule.timezone.c_str());
+            }
             g_wifiDownSinceMs = 0;
         }
         else

@@ -25,6 +25,7 @@ Inputs: FlightInfo list; g_settings (colors/brightness/layout/cycle/geometry).
 #include "utils/GeoUtils.h"
 #include "core/Settings.h"
 #include "utils/ClockFormat.h"
+#include "utils/ClockValid.h"
 #include "utils/FlightClassify.h" // logoCandidates()
 #include "core/GenericTiles.h"
 
@@ -1314,7 +1315,7 @@ void Hub75Display::displayFlights(const std::vector<FlightInfo> &flights)
 //
 // Everything that was duplicated lives here: which mode was configured, which
 // half of clockfact's alternation is up, and whether a requested clock is
-// actually usable (time(nullptr) < 100000 means NTP has not synced).
+// actually usable (see utils/ClockValid.h).
 Hub75Display::NoFlightsFrame Hub75Display::noFlightsFrame() const
 {
     const String &mode = g_settings.layout.noFlightsMode;
@@ -1340,7 +1341,7 @@ Hub75Display::NoFlightsFrame Hub75Display::noFlightsFrame() const
                                              : RadarCentered;
         f.key = 2000000L;
         const time_t now = time(nullptr);
-        if (now >= 100000)
+        if (clockIsSet(now))
         {
             struct tm tmv;
             localtime_r(&now, &tmv);
@@ -1358,7 +1359,7 @@ Hub75Display::NoFlightsFrame Hub75Display::noFlightsFrame() const
     const size_t factIdx = (size_t)(ticks % factCount);
 
     const bool clockPhase = (mode != "clockfact") || (ticks % 2 == 0);
-    const bool synced = time(nullptr) >= 100000;
+    const bool synced = clockIsSet();
 
     if (wantClock && clockPhase && synced)
     {
@@ -1420,7 +1421,7 @@ void Hub75Display::displayNoFlights()
 static bool radarClock(char *out, size_t outLen, bool withSuffix)
 {
     const time_t now = time(nullptr);
-    if (now < 100000)
+    if (!clockIsSet(now))
         return false;
     struct tm tmv;
     localtime_r(&now, &tmv);
