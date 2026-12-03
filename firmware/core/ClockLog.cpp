@@ -5,6 +5,7 @@
 #include "esp_sntp.h"
 #include "freertos/FreeRTOS.h"
 #include "utils/ClockValid.h"
+#include "utils/ClockSyncRules.h"
 
 namespace
 {
@@ -20,8 +21,6 @@ namespace
     };
 
     constexpr size_t kMaxEvents = 12;
-    constexpr int32_t kNotableOffsetSec = 2;
-    constexpr int32_t kNotableGapSec = 2 * 3600;
     constexpr const char *kNs = "clocklog";
     constexpr const char *kKey = "events";
 
@@ -176,10 +175,7 @@ namespace ClockLog
         e.at = at;
         e.offKnown = clockIsSet((time_t)(oldUs / 1000000LL));
         if (e.offKnown)
-        {
-            const int64_t d = newUs - oldUs;
-            e.off = (int32_t)((d >= 0 ? d + 500000LL : d - 500000LL) / 1000000LL);
-        }
+            e.off = clockOffsetSeconds(newUs, oldUs);
         e.gapKnown = s_lastSyncAt != 0;
         if (e.gapKnown)
             e.gap = (int32_t)(at - s_lastSyncAt);
@@ -197,9 +193,7 @@ namespace ClockLog
             s_events[s_count - 1].at = at - (int64_t)(millis() / 1000UL);
             changed = true;
         }
-        const bool notable = first ||
-                             (e.offKnown && abs(e.off) >= kNotableOffsetSec) ||
-                             (e.gapKnown && e.gap > kNotableGapSec);
+        const bool notable = clockSyncIsNotable(first, e.offKnown, e.off, e.gapKnown, e.gap);
         if (notable)
         {
             push(e);

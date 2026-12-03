@@ -1,5 +1,7 @@
 # FlightWall OSS — Handoff Notes
 
+> **Note:** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`), its tracked flights, remote control, ETA, or server-supplied progress; sections below that describe them are a dated record, not the current firmware.
+
 Status snapshot for the next agent. Fork `chaim354/TheFlightWall_OSS` (`origin`).
 Read §0 and §2 before touching anything, and §5 FIRST if you are about to push.
 As of 2026-08-25 the current line of work is `main` at `2384e7d`; earlier work is

@@ -1,5 +1,7 @@
 # Audit Priority List — derived from the 2026-08-23 simplification audit
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 **Source:** `docs/superpowers/audits/2026-08-23-simplification-audit.md` (1,455 lines, 43 accepted
 findings, branch `claude/codebase-simplification-audit-2f73a3` @ `d58ed83`).
 **This list:** a single ordered work plan that resolves the audit's tiers against its own later

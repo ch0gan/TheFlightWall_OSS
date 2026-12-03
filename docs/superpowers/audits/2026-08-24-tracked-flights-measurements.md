@@ -1,5 +1,7 @@
 # Tracked flights — Task 1 measurements
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 **Dated record.** Measured 2026-08-24 against the live AeroDataBox subscription.
 Task 1 of `docs/superpowers/plans/2026-08-24-tracked-flights.md`.
 

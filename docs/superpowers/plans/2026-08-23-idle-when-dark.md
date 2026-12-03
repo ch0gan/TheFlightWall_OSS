@@ -1,5 +1,7 @@
 # Idle When Dark Implementation Plan
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Stop the device fetching while the panel is at effective brightness 0, and stop the server refreshing its schedule table between 00:00 and 06:00.

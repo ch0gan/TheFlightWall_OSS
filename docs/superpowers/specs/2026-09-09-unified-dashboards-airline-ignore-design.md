@@ -1,5 +1,7 @@
 # Unified dashboards and an airline ignore list — design
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 **Dated record.** Written 2026-09-09 against `main` at `c2f04f9`.
 
 ## Problem

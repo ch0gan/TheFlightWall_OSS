@@ -1,5 +1,7 @@
 # Server-delivered assets and firmware OTA — design
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 **Dated record.** Written 2026-08-25 against `main` at `8f90aad`.
 
 ## Problem

@@ -1,5 +1,7 @@
 # Firmware: Server Position Source + adsb.lol Fallback — Implementation Plan
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let the wall get its whole flight list from one HTTP call to the FlightWall server, with a keyless adsb.lol direct mode as the fallback — so a device with no server and no API keys still works.

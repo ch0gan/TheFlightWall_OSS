@@ -68,7 +68,8 @@ firmware was last flashed with a non-empty `FW_OTA_PASSWORD`.
 Three, and they run in different places.
 
 **Host tests — no board needed.** The pure-logic suites (`test/test_*.cpp`: parsers,
-classify, lru, buttons, clock, route, serverjson, serverbackoff) are standalone g++
+classify, lru, buttons, clock, route, serverjson, htmlescape, fetchcadence, codelist,
+idlewhendark, metricrow, progressbar, routedistance, clocksync) are standalone g++
 programs, each with its own `main()`:
 - `./run_host_tests.sh` — build and run all of them; exits non-zero if any fails.
 - `./run_host_tests.sh route lru` — just those.

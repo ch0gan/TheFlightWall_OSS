@@ -1,5 +1,7 @@
 # Track a specific flight, anywhere — design
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 **Dated record.** Written 2026-08-24 against `claude/tracked-flights`, branched
 from `main` at `8640977`.
 

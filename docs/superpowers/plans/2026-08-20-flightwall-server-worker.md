@@ -1,5 +1,7 @@
 # FlightWall Server (Cloudflare Worker) Implementation Plan
 
+> **Note:** The firmware no longer uses this server (`flightwall.tinkerex.com`, `server/`); this plan is kept only for deploying the server itself.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A Cloudflare Worker that fetches live positions, joins them to airport schedules, computes ETA, and returns a small display-ready flight list — so the ESP32 makes one HTTP call per cycle instead of up to seventeen TLS connections.

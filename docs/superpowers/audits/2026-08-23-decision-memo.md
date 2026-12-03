@@ -1,5 +1,7 @@
 # Decision memo — Gate 0 of the audit priority list
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 **Companion to** `2026-08-23-priority-list.md` (item **G1**), which is derived from
 `2026-08-23-simplification-audit.md`. Dated record, accurate as of 2026-08-23.
 

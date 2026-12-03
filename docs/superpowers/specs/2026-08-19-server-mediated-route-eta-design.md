@@ -1,5 +1,7 @@
 # Server-mediated route + ETA — design
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 **Status: DESIGN, not implemented.** Supersedes the enrichment path in
 `docs/data-sources.md` for Area mode. Written 2026-08-19.
 

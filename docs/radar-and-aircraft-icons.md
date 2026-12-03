@@ -123,7 +123,6 @@ The range is the FR24 watch radius under Flightradar24 in Area mode, and the dis
 
 ### Limitations
 
-- **FlightWall server source:** the LED mini radar draws its rings but plots no aircraft, because the server returns a finished flight list and no raw positions. The web UI radars still plot the displayed flights. A fallback cycle to adsb.lol plots normally.
 - **Aircraft cap:** the radar keeps the 40 nearest aircraft per fetch.
 - **Card layouts:** only the 128×64 Mini card draws the radar.
 
@@ -153,7 +152,7 @@ The **Fields on each card** list in the web UI, under **Display**, controls what
 | **Distance from center** | The distance between the aircraft and your configured center point, labeled `Dst`. |
 | **Progress bar** | A bar along the bottom of the card that shows how much of the route the aircraft has flown. |
 
-The other nine checkboxes are unchanged from upstream: **Airline + flight**, **Route**, **ETA**, **Aircraft type**, **Altitude**, **Speed**, **Heading**, **Vertical rate**, and **Flight # (instead of vertical rate)**.
+The other eight checkboxes are unchanged from upstream: **Airline + flight**, **Route**, **Aircraft type**, **Altitude**, **Speed**, **Heading**, **Vertical rate**, and **Flight # (instead of vertical rate)**.
 
 ### Distance from center
 
@@ -166,11 +165,9 @@ Where the distance appears depends on the radar:
 
 ### Progress bar
 
-Upstream draws a progress bar only on a tracked card, which is a flight that you watch through a FlightWall server. That bar is based on the flight's schedule.
+The bar is a route bar on every card. When a flight's origin and destination coordinates are both known, the bar shows the share of the great-circle distance that the aircraft has covered. A flight with no resolved route has no bar.
 
-The addition is a route bar for every other card. When a flight's origin and destination coordinates are both known, the bar shows the share of the great-circle distance that the aircraft has covered. A flight with no resolved route has no bar.
-
-The **Progress bar** checkbox turns both bars on or off. A **Progress bar color** setting, also under **Display**, sets the fill colour.
+The **Progress bar** checkbox turns the bar on or off. A **Progress bar color** setting, also under **Display**, sets the fill colour.
 
 ### Card field files
 

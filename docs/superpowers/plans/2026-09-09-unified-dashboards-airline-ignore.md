@@ -1,5 +1,7 @@
 # Unified Dashboards and Airline Ignore List Implementation Plan
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every control on both the device page and the server page (except WiFi), plus an "airlines to ignore" list that hides operators such as NetJets on every position source.

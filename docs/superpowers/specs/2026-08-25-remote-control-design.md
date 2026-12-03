@@ -1,5 +1,7 @@
 # Remote control over the existing poll — design
 
+> **Historical record.** The firmware no longer uses the FlightWall server (`flightwall.tinkerex.com`, `server/`); statements below about the firmware using it are no longer true.
+
 **Dated record.** Written 2026-08-25 against `main` at `0d68283`.
 
 ## Problem
