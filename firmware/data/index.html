@@ -57,6 +57,9 @@
   .radar-legend-row { display:flex; align-items:center; gap:8px; }
   .radar-swatch { width:10px; height:10px; flex:none; border-radius:50%; background:var(--swatch); }
   .radar-note { color:var(--muted); font-size:12px; }
+  .tabs { display:flex; gap:4px; margin-right:auto; }
+  .tabs .tab { background:transparent; color:var(--muted); border:1px solid transparent; padding:8px 14px; font-weight:600; }
+  .tabs .tab[aria-selected="true"] { color:var(--fg); border-color:var(--line); background:var(--card); }
   .clock-history { margin-top:10px; color:var(--muted); font-size:12px; }
   .clock-history ul { margin:4px 0 0; padding-left:18px; }
   .clock-history .warn { color:var(--warn); }
@@ -111,6 +114,14 @@
     .wrap { padding:12px; }
     header { padding:10px 12px; }
     header h1 { font-size:16px; }
+    /* Title and buttons share the top row; the tabs take a full row below. */
+    header { gap:8px; }
+    header .bar { order:2; gap:5px; flex-wrap:nowrap; }
+    header .bar button { padding:6px 8px; font-size:13px; }
+    header .tabs { order:3; flex-basis:100%; margin-right:0; }
+    header .tabs .tab { flex:1; }
+    /* The status pill shrinks to a green or red dot so the top row fits. */
+    #connPill { font-size:0; padding:0; width:12px; height:12px; flex:none; }
     .row { display:block; }
     .row > div { min-width:0; margin-bottom:2px; }
     .checks { grid-template-columns:1fr; }
@@ -124,6 +135,10 @@
 <body>
 <header>
   <h1>✈ FlightWall</h1>
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab" role="tab" data-tab="wall">Wall</button>
+    <button type="button" class="tab" role="tab" data-tab="device">Device</button>
+  </nav>
   <div class="bar">
     <span id="connPill" class="pill">…</span>
     <button class="ghost" onclick="loadAll()">Refresh</button>
@@ -134,319 +149,326 @@
 
 <div class="wrap">
 
-  <div id="flights"></div>
-
-  <details id="areaRadarSection" class="card">
-    <summary>Area radar</summary>
-    <div class="radar-layout">
-      <div class="radar-screen"><canvas id="areaRadarCanvas" aria-label="Radar view of aircraft positions and headings"></canvas></div>
-      <div class="radar-readout">
-        <span id="radarState" class="pill">Waiting for position data</span>
-        <div id="radarLegend" class="radar-legend"></div>
-        <small id="radarNote" class="radar-note"></small>
+  <section id="tab-wall" class="tab-panel" role="tabpanel">
+    <details id="areaRadarSection" class="card">
+      <summary>Area radar</summary>
+      <div class="radar-layout">
+        <div class="radar-screen"><canvas id="areaRadarCanvas" aria-label="Radar view of aircraft positions and headings"></canvas></div>
+        <div class="radar-readout">
+          <span id="radarState" class="pill">Waiting for position data</span>
+          <div id="radarLegend" class="radar-legend"></div>
+          <small id="radarNote" class="radar-note"></small>
+        </div>
       </div>
-    </div>
-  </details>
+    </details>
 
-  <details class="card">
-    <summary>Status</summary>
-    <div id="status" class="bar"><span class="pill">loading…</span></div>
-    <div id="clockHistory" class="clock-history"></div>
-  </details>
+    <details id="aircraftSection" class="card" open>
+      <summary>Aircraft</summary>
+      <div id="flights"></div>
+    </details>
 
-  <details class="card">
-    <summary>Tracking</summary>
+    <details class="card">
+      <summary>Tracking</summary>
 
-    <label>Mode</label>
-    <select id="mode" onchange="toggleMode()">
-      <option value="area">Area — everything near a location</option>
-      <option value="flights">Flights — specific flights by number/callsign/tail</option>
-    </select>
+      <label>Mode</label>
+      <select id="mode" onchange="toggleMode()">
+        <option value="area">Area — everything near a location</option>
+        <option value="flights">Flights — specific flights by number/callsign/tail</option>
+      </select>
 
-    <div id="areaBox">
+      <div id="areaBox">
+        <div class="row">
+          <div><label>Center latitude</label><input id="centerLat" type="number" step="0.0001" /></div>
+          <div><label>Center longitude</label><input id="centerLon" type="number" step="0.0001" /></div>
+          <div><label>Radius (<span id="radiusUnitLabel">km</span>)</label><input id="radiusKm" type="number" min="0.1" step="0.1" /></div>
+          <div><label>Distance units</label><select id="distanceUnit" onchange="changeDistanceUnit()"><option value="km">Kilometers (km)</option><option value="mi">Miles (mi)</option><option value="nm">Nautical miles (nm)</option></select></div>
+        </div>
+        <div class="bar" style="margin-top:10px">
+          <button class="ghost" type="button" onclick="geolocate()">Auto-detect my location</button>
+        </div>
+        <small class="help" id="geoNote">Uses your IP (approximate). Review before saving.</small>
+        <span class="check"><input type="checkbox" id="autoLocateOnBoot"><label>Auto-detect location on every boot</label></span>
+      </div>
+
+      <div id="fr24CadenceBox">
+      <div class="sec">FR24 approach polling</div>
       <div class="row">
-        <div><label>Center latitude</label><input id="centerLat" type="number" step="0.0001" /></div>
-        <div><label>Center longitude</label><input id="centerLon" type="number" step="0.0001" /></div>
-        <div><label>Radius (<span id="radiusUnitLabel">km</span>)</label><input id="radiusKm" type="number" min="0.1" step="0.1" /></div>
-        <div><label>Distance units</label><select id="distanceUnit" onchange="changeDistanceUnit()"><option value="km">Kilometers (km)</option><option value="mi">Miles (mi)</option><option value="nm">Nautical miles (nm)</option></select></div>
+        <div><label>FR24 watch radius (<span class="distanceUnitLabel">km</span>)</label><input id="fr24WatchRadiusKm" type="number" min="0.1" step="0.1" value="20" /></div>
+        <div><label>Outer band edge (<span class="distanceUnitLabel">km</span>)</label><input id="fr24OuterBandKm" type="number" min="0.1" step="0.1" value="10" /></div>
+        <div><label>Inner band edge (<span class="distanceUnitLabel">km</span>)</label><input id="fr24InnerBandKm" type="number" min="0.1" step="0.1" value="5" /></div>
       </div>
+      <table class="fr24-cadence">
+        <thead><tr><th>Nearest aircraft</th><th>Check every</th><th>Total in range</th></tr></thead>
+        <tbody>
+          <tr><td id="fr24NoAircraftRange">No aircraft within 20 km</td><td><div class="cadence-input"><input id="fr24NoAircraftIntervalSeconds" type="number" min="5" value="120" /><span>sec</span></div></td><td id="fr24NoAircraftTotal" class="fr24-range-count">—</td></tr>
+          <tr><td id="fr24OuterBandRange">10–20 km</td><td><div class="cadence-input"><input id="fr24OuterBandIntervalSeconds" type="number" min="5" value="30" /><span>sec</span></div></td><td id="fr24OuterBandTotal" class="fr24-range-count">—</td></tr>
+          <tr><td id="fr24MiddleBandRange">5–10 km</td><td><div class="cadence-input"><input id="fr24MiddleBandIntervalSeconds" type="number" min="5" value="15" /><span>sec</span></div></td><td id="fr24MiddleBandTotal" class="fr24-range-count">—</td></tr>
+          <tr><td id="fr24InnerBandRange">0–5 km</td><td><div class="cadence-input"><input id="fr24InnerBandIntervalSeconds" type="number" min="5" value="10" /><span>sec</span></div></td><td id="fr24InnerBandTotal" class="fr24-range-count">—</td></tr>
+        </tbody>
+      </table>
+      <div id="apiCallStats" class="bar" style="margin-top:8px"><span class="pill">API calls: loading…</span></div>
+      <small class="help">FR24 Area mode only. Band totals count eligible aircraft in the latest feed; the no-aircraft fallback row has no range count. Aircraft outside the display radius affect polling, not the displayed flight list.</small>
+      </div>
+
+      <div id="flightsBox" class="hide">
+        <label>Flights to track (one per line — flight #, callsign, or tail)</label>
+        <textarea id="trackedFlights" placeholder="UAL123&#10;N172SP&#10;BAW286"></textarea>
+      </div>
+
+      <div class="sec">Filters</div>
+      <div class="row">
+        <div><label>Min altitude (ft)</label><input id="minAltitudeFt" type="number" /></div>
+        <div><label>Max altitude (ft)</label><input id="maxAltitudeFt" type="number" /></div>
+      </div>
+      <span class="check"><input type="checkbox" id="excludeOnGround"><label>Hide aircraft on the ground</label></span>
+      <span class="check"><input type="checkbox" id="showGeneralAviation"><label>Show general aviation / private flights</label></span>
+      <small class="help">Unchecked hides them on <b>every</b> position source — anything whose callsign isn't airline-format (a tail number like N172SP, or a non-airline callsign). Checked, they fill whatever slots airliners leave over.</small>
+      <span class="check"><input type="checkbox" id="hideCargo"><label>Hide cargo / freight flights</label></span>
+      <label>Airline allow-list (comma separated ICAO/IATA, blank = all)</label>
+      <input id="airlineAllowList" type="text" placeholder="UAL, DAL, AAL" />
+      <label>Airlines to ignore (comma separated ICAO/IATA)</label>
+      <input id="airlineDenyList" type="text" placeholder="EJA, NJE" />
+      <small class="help">Hidden on every position source. Codes, not names: the 3-letter prefix of the callsign (NetJets flies as <b>EJA</b>123) or the 2-letter IATA code. Each flight in the Status list has an <b>ignore</b> button.</small>
+    </details>
+
+    <details class="card">
+      <summary>Display</summary>
+
+      <div class="row">
+        <div><label>Brightness (0–255)</label><input id="brightness" type="number" min="0" max="255" /></div>
+        <div><label>Text color</label><input id="textColor" type="color" /></div>
+        <div><label>Progress bar color</label><input id="progressColor" type="color" /></div>
+        <div><label>Seconds per flight</label><input id="cycleSeconds" type="number" min="1" /></div>
+      </div>
+      <small class="help">Seconds per flight is how long each card holds the panel before the carousel moves on. How many flights it cycles through is <b>Max flights</b>, under Advanced.</small>
+      <div class="row">
+        <div><label>When no flights</label>
+          <select id="noFlightsMode">
+            <option value="dots">Dots (...)</option>
+            <option value="blank">Blank</option>
+            <option value="clock">Clock</option>
+            <option value="funfact">Fun fact</option>
+            <option value="clockfact">Clock + fun fact</option>
+            <option value="radar">Radar — centered</option>
+            <option value="radarinfo">Radar — with nearest aircraft</option>
+            <option value="radarwide">Radar — full width</option>
+            <option value="radarzoom">Radar — zoomed</option>
+          </select>
+        </div>
+      </div>
+      <small class="help">The radar screens show the aircraft the wall knows about outside the display radius. Under Flightradar24 they reach out to the FR24 watch radius; other sources only fetch the display radius, so the scope is mostly empty there. <b>Full width</b> fills the panel but cuts off aircraft far to the north and south. <b>Zoomed</b> shows 60% of the range and marks farther aircraft with an amber tick on the rim. Colors and aircraft shape come from <b>LED Radar</b>, later in this section; the nearest aircraft uses the active-aircraft color.</small>
+
+      <div class="sec">Fields on each card</div>
+      <div class="checks">
+        <span class="check"><input type="checkbox" id="showLogo"><label>Logo</label></span>
+        <span class="check"><input type="checkbox" id="showAirlineFlight"><label>Airline + flight</label></span>
+        <span class="check"><input type="checkbox" id="showRoute"><label>Route</label></span>
+        <span class="check"><input type="checkbox" id="showDistance"><label>Distance from center</label></span>
+        <span class="check"><input type="checkbox" id="showProgressBar"><label>Progress bar</label></span>
+        <span class="check"><input type="checkbox" id="showAircraft"><label>Aircraft type</label></span>
+        <span class="check"><input type="checkbox" id="showAltitude"><label>Altitude</label></span>
+        <span class="check"><input type="checkbox" id="showSpeed"><label>Speed</label></span>
+        <span class="check"><input type="checkbox" id="showHeading"><label>Heading</label></span>
+        <span class="check"><input type="checkbox" id="showVerticalRate"><label>Vertical rate</label></span>
+        <span class="check"><input type="checkbox" id="flightNumberOverVr"><label>Flight # (instead of vertical rate)</label></span>
+      </div>
+      <small class="help">Only as many lines as physically fit on the panel are drawn. The progress bar needs a route with known airport locations; without one, it isn't drawn.</small>
+
+      <div class="sec">LED Radar</div>
+      <span class="check"><input type="checkbox" id="showRadar"><label>Show radar on mini cards</label></span>
+      <div class="radar-colors">
+        <div><label for="radarColor">Rings</label><input id="radarColor" type="color" aria-label="Radar ring color" /></div>
+        <div><label for="radarActiveColor">Active aircraft</label><input id="radarActiveColor" type="color" aria-label="Active aircraft color" /></div>
+        <div><label for="radarAircraftColor">Other aircraft</label><input id="radarAircraftColor" type="color" aria-label="Other aircraft color" /></div>
+        <div><label for="radarCenterColor">Center point</label><input id="radarCenterColor" type="color" aria-label="Radar center point color" /></div>
+        <div><label for="radarInnerColor">Inside inner ring</label><input id="radarInnerColor" type="color" aria-label="Radar inner area color" /></div>
+        <div><label for="radarBandColor">Between rings</label><input id="radarBandColor" type="color" aria-label="Radar background between rings" /></div>
+      </div>
+      <label for="radarAircraftShape">Aircraft shape</label>
+      <select id="radarAircraftShape">
+        <option value="0">Dot with trail (original)</option>
+        <option value="1">Chevron</option>
+        <option value="2">Plane</option>
+        <option value="3">Dot with fading trail</option>
+        <option value="4">Dot with nose tick</option>
+      </select>
+      <small class="help">Used on the LED radar and both radars on this page. On the LED, chevron and plane snap to the nearest 45° so they stay crisp; aircraft with no heading are drawn as a plain dot.</small>
+
+      <div class="sec">Clock</div>
+      <label>Time zone</label>
+      <select id="timezone">
+        <option value="UTC0">UTC</option>
+        <option value="EST5EDT,M3.2.0,M11.1.0">US Eastern (New York)</option>
+        <option value="CST6CDT,M3.2.0,M11.1.0">US Central (Chicago)</option>
+        <option value="MST7MDT,M3.2.0,M11.1.0">US Mountain (Denver)</option>
+        <option value="MST7">US Arizona (no DST)</option>
+        <option value="PST8PDT,M3.2.0,M11.1.0">US Pacific (Los Angeles)</option>
+        <option value="AKST9AKDT,M3.2.0,M11.1.0">US Alaska</option>
+        <option value="HST10">US Hawaii (no DST)</option>
+        <option value="GMT0BST,M3.5.0/1,M10.5.0">UK (London)</option>
+        <option value="CET-1CEST,M3.5.0,M10.5.0/3">Central Europe (Berlin/Paris)</option>
+      </select>
+      <small class="help">Drives the no-flights clock <b>and</b> the night window below. Daylight saving is handled automatically — no twice-yearly edit.</small>
+
+      <div class="sec">Brightness schedule</div>
+      <span class="check"><input type="checkbox" id="schedEnabled"><label>Enable day/night brightness</label></span>
+      <div class="row">
+        <div><label>Day brightness</label><input id="dayBrightness" type="number" min="0" max="255" /></div>
+        <div><label>Night brightness</label><input id="nightBrightness" type="number" min="0" max="255" /></div>
+      </div>
+      <div class="row">
+        <div><label>Night start hour (0–23)</label><input id="nightStartHour" type="number" min="0" max="23" /></div>
+        <div><label>Night end hour (0–23)</label><input id="nightEndHour" type="number" min="0" max="23" /></div>
+
+      </div>
+    </details>
+  </section>
+
+  <section id="tab-device" class="tab-panel" role="tabpanel" hidden>
+    <details class="card">
+      <summary>Status</summary>
+      <div id="status" class="bar"><span class="pill">loading…</span></div>
+      <div id="clockHistory" class="clock-history"></div>
+    </details>
+
+    <details class="card">
+      <summary>API</summary>
+      <div class="sec">API keys</div>
+      <label>OpenSky client ID</label>
+      <input id="openSkyClientId" type="text" />
+      <label>OpenSky client secret</label>
+      <input id="openSkyClientSecret" type="password" />
+
+      <label>Position source (Area mode)</label>
+      <select id="positionSource" onchange="toggleFr24Cadence()">
+        <option value="opensky">OpenSky — official, needs key above (recommended)</option>
+        <option value="fr24">Flightradar24 — unofficial, no key, routes included</option>
+        <option value="adsblol">adsb.lol — free, no key, aircraft type + registration, no route</option>
+      </select>
+      <small class="help">Flightradar24 is an <b>unofficial scrape</b> of fr24.com for personal use only — it can break or rate-limit, and rows with a route skip the separate enrichment lookup (rows without one, mostly GA/unscheduled traffic, still use it). Best on the S3 (PSRAM). adsb.lol is a free, keyless, community-run ADS-B aggregator — no account, no ToS problem, and it carries aircraft type and registration inline, but <b>no route</b> (enrichment below still runs for that). adsb.lol is the default on a freshly flashed board, because it needs no key.</small>
+
+      <label>Flight enrichment source (route · airline · aircraft)</label>
+      <select id="enrichmentSource">
+        <option value="adsbdb">adsbdb.com — free, no key (recommended)</option>
+        <option value="aeroapi">FlightAware AeroAPI — paid (needs key below)</option>
+        <option value="off">Off — callsign only</option>
+      </select>
+      <small class="help">adsbdb.com is free and needs no key. Results are cached per flight leg to minimize requests.</small>
+
+      <label>FlightAware AeroAPI key <span style="color:var(--muted)">(for AeroAPI source or backup)</span></label>
+      <input id="aeroApiKey" type="password" />
+
+      <span class="check"><input type="checkbox" id="enrichmentFallbackToAeroApi"><label>Use AeroAPI as backup when adsbdb misses a flight (needs key)</label></span>
+    </details>
+
+    <details class="card">
+      <summary>Advanced</summary>
+
+      <span class="check" style="margin-top:0"><input type="checkbox" id="buttonsEnabled"><label>Enable physical buttons</label></span>
+      <small class="help">Two momentary buttons to GND on <b><span id="btnPins">…</span></b>.<br>
+        <b>A:</b> click = panel off/on · hold = brighter &nbsp;|&nbsp; <b>B:</b> click = cycle no-flights mode · hold = dimmer<br>
+        A held brightness overrides the schedule and the light sensor until the next automatic change.</small>
+
+      <div class="sec">Flight list</div>
+      <div class="row">
+        <div><label>Max flights</label><input id="maxFlights" type="number" min="1" max="20" /></div>
+        <div><label>Fetch interval (s)</label><input id="fetchIntervalSeconds" type="number" min="5" /></div>
+        <div><label>Enrichment cache (s)</label><input id="enrichmentCacheSeconds" type="number" min="0" /></div>
+      </div>
+      <small class="help">Max flights also sizes the logo tile cache. Fetch interval below ~20s risks hitting OpenSky's rate limit. Enrichment cache is how long a looked-up route is remembered per flight leg before it is asked for again. Seconds per flight now lives under Display.</small>
+
+      <div class="sec">Light sensor (auto-off in the dark)</div>
+      <span class="check" style="margin-top:0"><input type="checkbox" id="lightSensorEnabled"><label>Enable ambient light sensor</label></span>
+      <div class="row">
+        <div><label>Sensor type</label>
+          <select id="lightSensorType">
+            <option value="analog">Analog LDR (ADC1 pin)</option>
+            <option value="bh1750">BH1750 lux (I2C)</option>
+            <option value="tcs3472">TCS3472 / TCS34725 (I2C)</option>
+          </select>
+          <!-- Pins come from the device: one index.html serves both the ESP32 and the
+               S3, whose maps differ (the S3 has no GPIO 22 at all). -->
+          <small class="help">I2C on this board: <span id="i2cPins">…</span></small>
+        </div>
+        <div><label>Analog pin (ADC1: <span id="adc1Range">…</span>)</label><input id="lightSensorPin" type="number" /></div>
+      </div>
+      <div class="row">
+        <div><label>Dark threshold</label><input id="lightDarkThreshold" type="number" /></div>
+        <div><label>Hysteresis</label><input id="lightHysteresis" type="number" /></div>
+      </div>
+      <span class="check"><input type="checkbox" id="lightSensorDimInstead"><label>Dim instead of fully off</label></span>
+      <div class="row"><div><label>Dim brightness (0–255)</label><input id="lightDimBrightness" type="number" min="0" max="255" /></div></div>
+      <small class="help" id="lightLive">Live reading appears here when enabled — set the threshold just above the dark value. The units depend on the sensor type, so tune against this number rather than guessing.</small>
+
+      <div class="sec">HUB75 panel</div>
+      <small class="help" style="color:var(--warn)">⚠ These must match your panel hardware. Wrong values can blank or scramble the display. Defaults suit a 128×64 panel.</small>
+      <label>Presets</label>
+      <div class="bar">
+        <button class="ghost" type="button" onclick="setPanel(64,32,1)">64×32</button>
+        <button class="ghost" type="button" onclick="setPanel(64,64,1)">64×64</button>
+        <button class="ghost" type="button" onclick="setPanel(64,64,2)">128×64 (Mini)</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div><label>Panel width (px)</label><input id="panelResX" type="number" /></div>
+        <div><label>Panel height (px)</label><input id="panelResY" type="number" /></div>
+        <div><label>Panels chained</label><input id="panelChain" type="number" min="1" /></div>
+      </div>
+      <small class="help">Matrix width = panel width × panels chained (e.g. 64 × 2 = 128 wide). Wide panels use a logo-left card; square panels (64×64) use a stacked logo-on-top card. Changes take effect after a restart.</small>
+
+      <label style="margin-top:14px">Signal tuning — if pixels flicker or shift by one</label>
+      <span class="check" style="margin-top:0"><input type="checkbox" id="panelClkPhase"><label>Clock phase (uncheck first to fix an off-by-one shift)</label></span>
+      <div class="row" style="margin-top:8px">
+        <div><label>Driver chip</label>
+          <select id="panelDriverChip">
+            <option value="shift">Generic shift register (default)</option>
+            <option value="fm6126a">FM6126A</option>
+            <option value="fm6124">FM6124</option>
+            <option value="icn2038s">ICN2038S</option>
+            <option value="mbi5124">MBI5124</option>
+          </select>
+        </div>
+        <div><label>I2S clock (MHz)</label>
+          <select id="panelI2sSpeedMhz"><option value="8">8 (most stable)</option><option value="16">16</option><option value="20">20</option></select>
+        </div>
+        <div><label>Latch blanking</label><input id="panelLatchBlanking" type="number" min="1" max="4" /></div>
+      </div>
+      <small class="help">Start with: uncheck Clock phase. Still bad? Try driver = FM6126A. These apply after a restart. A 74HCT245 level shifter is the robust hardware fix.</small>
+    </details>
+
+    <details class="card">
+      <summary>WiFi</summary>
+
+      <label>WiFi network (SSID)</label>
+      <input id="wifiSsid" type="text" placeholder="Your WiFi name" />
+      <label>Password</label>
+      <input id="wifiPassword" type="password" placeholder="••••••••" />
       <div class="bar" style="margin-top:10px">
-        <button class="ghost" type="button" onclick="geolocate()">Auto-detect my location</button>
+        <button class="ghost" onclick="scanWifi()">Scan networks</button>
       </div>
-      <small class="help" id="geoNote">Uses your IP (approximate). Review before saving.</small>
-      <span class="check"><input type="checkbox" id="autoLocateOnBoot"><label>Auto-detect location on every boot</label></span>
-    </div>
+      <div id="scanlist" class="scanlist"></div>
+      <small class="help">Changing WiFi takes effect after a restart.</small>
+    </details>
 
-    <div id="fr24CadenceBox">
-    <div class="sec">FR24 approach polling</div>
-    <div class="row">
-      <div><label>FR24 watch radius (<span class="distanceUnitLabel">km</span>)</label><input id="fr24WatchRadiusKm" type="number" min="0.1" step="0.1" value="20" /></div>
-      <div><label>Outer band edge (<span class="distanceUnitLabel">km</span>)</label><input id="fr24OuterBandKm" type="number" min="0.1" step="0.1" value="10" /></div>
-      <div><label>Inner band edge (<span class="distanceUnitLabel">km</span>)</label><input id="fr24InnerBandKm" type="number" min="0.1" step="0.1" value="5" /></div>
-    </div>
-    <table class="fr24-cadence">
-      <thead><tr><th>Nearest aircraft</th><th>Check every</th><th>Total in range</th></tr></thead>
-      <tbody>
-        <tr><td id="fr24NoAircraftRange">No aircraft within 20 km</td><td><div class="cadence-input"><input id="fr24NoAircraftIntervalSeconds" type="number" min="5" value="120" /><span>sec</span></div></td><td id="fr24NoAircraftTotal" class="fr24-range-count">—</td></tr>
-        <tr><td id="fr24OuterBandRange">10–20 km</td><td><div class="cadence-input"><input id="fr24OuterBandIntervalSeconds" type="number" min="5" value="30" /><span>sec</span></div></td><td id="fr24OuterBandTotal" class="fr24-range-count">—</td></tr>
-        <tr><td id="fr24MiddleBandRange">5–10 km</td><td><div class="cadence-input"><input id="fr24MiddleBandIntervalSeconds" type="number" min="5" value="15" /><span>sec</span></div></td><td id="fr24MiddleBandTotal" class="fr24-range-count">—</td></tr>
-        <tr><td id="fr24InnerBandRange">0–5 km</td><td><div class="cadence-input"><input id="fr24InnerBandIntervalSeconds" type="number" min="5" value="10" /><span>sec</span></div></td><td id="fr24InnerBandTotal" class="fr24-range-count">—</td></tr>
-      </tbody>
-    </table>
-    <div id="apiCallStats" class="bar" style="margin-top:8px"><span class="pill">API calls: loading…</span></div>
-    <small class="help">FR24 Area mode only. Band totals count eligible aircraft in the latest feed; the no-aircraft fallback row has no range count. Aircraft outside the display radius affect polling, not the displayed flight list.</small>
-    </div>
-
-    <div id="flightsBox" class="hide">
-      <label>Flights to track (one per line — flight #, callsign, or tail)</label>
-      <textarea id="trackedFlights" placeholder="UAL123&#10;N172SP&#10;BAW286"></textarea>
-    </div>
-
-    <div class="sec">Filters</div>
-    <div class="row">
-      <div><label>Min altitude (ft)</label><input id="minAltitudeFt" type="number" /></div>
-      <div><label>Max altitude (ft)</label><input id="maxAltitudeFt" type="number" /></div>
-    </div>
-    <span class="check"><input type="checkbox" id="excludeOnGround"><label>Hide aircraft on the ground</label></span>
-    <span class="check"><input type="checkbox" id="showGeneralAviation"><label>Show general aviation / private flights</label></span>
-    <small class="help">Unchecked hides them on <b>every</b> position source — anything whose callsign isn't airline-format (a tail number like N172SP, or a non-airline callsign). Checked, they fill whatever slots airliners leave over.</small>
-    <span class="check"><input type="checkbox" id="hideCargo"><label>Hide cargo / freight flights</label></span>
-    <label>Airline allow-list (comma separated ICAO/IATA, blank = all)</label>
-    <input id="airlineAllowList" type="text" placeholder="UAL, DAL, AAL" />
-    <label>Airlines to ignore (comma separated ICAO/IATA)</label>
-    <input id="airlineDenyList" type="text" placeholder="EJA, NJE" />
-    <small class="help">Hidden on every position source. Codes, not names: the 3-letter prefix of the callsign (NetJets flies as <b>EJA</b>123) or the 2-letter IATA code. Each flight in the Status list has an <b>ignore</b> button.</small>
-  </details>
-
-  <details class="card">
-    <summary>Display</summary>
-
-    <div class="row">
-      <div><label>Brightness (0–255)</label><input id="brightness" type="number" min="0" max="255" /></div>
-      <div><label>Text color</label><input id="textColor" type="color" /></div>
-      <div><label>Progress bar color</label><input id="progressColor" type="color" /></div>
-      <div><label>Seconds per flight</label><input id="cycleSeconds" type="number" min="1" /></div>
-    </div>
-    <small class="help">Seconds per flight is how long each card holds the panel before the carousel moves on. How many flights it cycles through is <b>Max flights</b>, under Advanced.</small>
-    <div class="row">
-      <div><label>When no flights</label>
-        <select id="noFlightsMode">
-          <option value="dots">Dots (...)</option>
-          <option value="blank">Blank</option>
-          <option value="clock">Clock</option>
-          <option value="funfact">Fun fact</option>
-          <option value="clockfact">Clock + fun fact</option>
-          <option value="radar">Radar — centered</option>
-          <option value="radarinfo">Radar — with nearest aircraft</option>
-          <option value="radarwide">Radar — full width</option>
-          <option value="radarzoom">Radar — zoomed</option>
-        </select>
+    <details class="card">
+      <summary>Firmware Update</summary>
+      <label for="firmwareFile">Firmware binary (.bin)</label>
+      <input id="firmwareFile" type="file" accept=".bin,application/octet-stream" />
+      <label for="firmwareSignature">Matching signature (.sig)</label>
+      <input id="firmwareSignature" type="file" accept=".sig,application/octet-stream" />
+      <label for="firmwareTargetFile">Build target (.txt)</label>
+      <input id="firmwareTargetFile" type="file" accept=".txt,text/plain" />
+      <small class="help">Select the matching files generated by the signing tool. This device accepts target <b id="firmwareTarget">…</b>. A successful upload restarts the device.</small>
+      <div class="bar" style="margin-top:10px">
+        <button id="firmwareUploadButton" onclick="uploadFirmware()">Verify and upload</button>
+        <span id="firmwareUploadState" class="pill" aria-live="polite"></span>
       </div>
-    </div>
-    <small class="help">The radar screens show the aircraft the wall knows about outside the display radius. Under Flightradar24 they reach out to the FR24 watch radius; other sources only fetch the display radius, so the scope is mostly empty there. <b>Full width</b> fills the panel but cuts off aircraft far to the north and south. <b>Zoomed</b> shows 60% of the range and marks farther aircraft with an amber tick on the rim. Colors and aircraft shape come from <b>LED Radar</b>, later in this section; the nearest aircraft uses the active-aircraft color.</small>
+    </details>
 
-    <div class="sec">Fields on each card</div>
-    <div class="checks">
-      <span class="check"><input type="checkbox" id="showLogo"><label>Logo</label></span>
-      <span class="check"><input type="checkbox" id="showAirlineFlight"><label>Airline + flight</label></span>
-      <span class="check"><input type="checkbox" id="showRoute"><label>Route</label></span>
-      <span class="check"><input type="checkbox" id="showDistance"><label>Distance from center</label></span>
-      <span class="check"><input type="checkbox" id="showProgressBar"><label>Progress bar</label></span>
-      <span class="check"><input type="checkbox" id="showAircraft"><label>Aircraft type</label></span>
-      <span class="check"><input type="checkbox" id="showAltitude"><label>Altitude</label></span>
-      <span class="check"><input type="checkbox" id="showSpeed"><label>Speed</label></span>
-      <span class="check"><input type="checkbox" id="showHeading"><label>Heading</label></span>
-      <span class="check"><input type="checkbox" id="showVerticalRate"><label>Vertical rate</label></span>
-      <span class="check"><input type="checkbox" id="flightNumberOverVr"><label>Flight # (instead of vertical rate)</label></span>
-    </div>
-    <small class="help">Only as many lines as physically fit on the panel are drawn. The progress bar needs a route with known airport locations; without one, it isn't drawn.</small>
-
-    <div class="sec">LED Radar</div>
-    <span class="check"><input type="checkbox" id="showRadar"><label>Show radar on mini cards</label></span>
-    <div class="radar-colors">
-      <div><label for="radarColor">Rings</label><input id="radarColor" type="color" aria-label="Radar ring color" /></div>
-      <div><label for="radarActiveColor">Active aircraft</label><input id="radarActiveColor" type="color" aria-label="Active aircraft color" /></div>
-      <div><label for="radarAircraftColor">Other aircraft</label><input id="radarAircraftColor" type="color" aria-label="Other aircraft color" /></div>
-      <div><label for="radarCenterColor">Center point</label><input id="radarCenterColor" type="color" aria-label="Radar center point color" /></div>
-      <div><label for="radarInnerColor">Inside inner ring</label><input id="radarInnerColor" type="color" aria-label="Radar inner area color" /></div>
-      <div><label for="radarBandColor">Between rings</label><input id="radarBandColor" type="color" aria-label="Radar background between rings" /></div>
-    </div>
-    <label for="radarAircraftShape">Aircraft shape</label>
-    <select id="radarAircraftShape">
-      <option value="0">Dot with trail (original)</option>
-      <option value="1">Chevron</option>
-      <option value="2">Plane</option>
-      <option value="3">Dot with fading trail</option>
-      <option value="4">Dot with nose tick</option>
-    </select>
-    <small class="help">Used on the LED radar and both radars on this page. On the LED, chevron and plane snap to the nearest 45° so they stay crisp; aircraft with no heading are drawn as a plain dot.</small>
-
-    <div class="sec">Clock</div>
-    <label>Time zone</label>
-    <select id="timezone">
-      <option value="UTC0">UTC</option>
-      <option value="EST5EDT,M3.2.0,M11.1.0">US Eastern (New York)</option>
-      <option value="CST6CDT,M3.2.0,M11.1.0">US Central (Chicago)</option>
-      <option value="MST7MDT,M3.2.0,M11.1.0">US Mountain (Denver)</option>
-      <option value="MST7">US Arizona (no DST)</option>
-      <option value="PST8PDT,M3.2.0,M11.1.0">US Pacific (Los Angeles)</option>
-      <option value="AKST9AKDT,M3.2.0,M11.1.0">US Alaska</option>
-      <option value="HST10">US Hawaii (no DST)</option>
-      <option value="GMT0BST,M3.5.0/1,M10.5.0">UK (London)</option>
-      <option value="CET-1CEST,M3.5.0,M10.5.0/3">Central Europe (Berlin/Paris)</option>
-    </select>
-    <small class="help">Drives the no-flights clock <b>and</b> the night window below. Daylight saving is handled automatically — no twice-yearly edit.</small>
-
-    <div class="sec">Brightness schedule</div>
-    <span class="check"><input type="checkbox" id="schedEnabled"><label>Enable day/night brightness</label></span>
-    <div class="row">
-      <div><label>Day brightness</label><input id="dayBrightness" type="number" min="0" max="255" /></div>
-      <div><label>Night brightness</label><input id="nightBrightness" type="number" min="0" max="255" /></div>
-    </div>
-    <div class="row">
-      <div><label>Night start hour (0–23)</label><input id="nightStartHour" type="number" min="0" max="23" /></div>
-      <div><label>Night end hour (0–23)</label><input id="nightEndHour" type="number" min="0" max="23" /></div>
-
-    </div>
-  </details>
-
-  <details class="card">
-    <summary>API</summary>
-    <div class="sec">API keys</div>
-    <label>OpenSky client ID</label>
-    <input id="openSkyClientId" type="text" />
-    <label>OpenSky client secret</label>
-    <input id="openSkyClientSecret" type="password" />
-
-    <label>Position source (Area mode)</label>
-    <select id="positionSource" onchange="toggleFr24Cadence()">
-      <option value="opensky">OpenSky — official, needs key above (recommended)</option>
-      <option value="fr24">Flightradar24 — unofficial, no key, routes included</option>
-      <option value="adsblol">adsb.lol — free, no key, aircraft type + registration, no route</option>
-    </select>
-    <small class="help">Flightradar24 is an <b>unofficial scrape</b> of fr24.com for personal use only — it can break or rate-limit, and rows with a route skip the separate enrichment lookup (rows without one, mostly GA/unscheduled traffic, still use it). Best on the S3 (PSRAM). adsb.lol is a free, keyless, community-run ADS-B aggregator — no account, no ToS problem, and it carries aircraft type and registration inline, but <b>no route</b> (enrichment below still runs for that). adsb.lol is the default on a freshly flashed board, because it needs no key.</small>
-
-    <label>Flight enrichment source (route · airline · aircraft)</label>
-    <select id="enrichmentSource">
-      <option value="adsbdb">adsbdb.com — free, no key (recommended)</option>
-      <option value="aeroapi">FlightAware AeroAPI — paid (needs key below)</option>
-      <option value="off">Off — callsign only</option>
-    </select>
-    <small class="help">adsbdb.com is free and needs no key. Results are cached per flight leg to minimize requests.</small>
-
-    <label>FlightAware AeroAPI key <span style="color:var(--muted)">(for AeroAPI source or backup)</span></label>
-    <input id="aeroApiKey" type="password" />
-
-    <span class="check"><input type="checkbox" id="enrichmentFallbackToAeroApi"><label>Use AeroAPI as backup when adsbdb misses a flight (needs key)</label></span>
-  </details>
-
-  <details class="card">
-    <summary>Advanced</summary>
-
-    <span class="check" style="margin-top:0"><input type="checkbox" id="buttonsEnabled"><label>Enable physical buttons</label></span>
-    <small class="help">Two momentary buttons to GND on <b><span id="btnPins">…</span></b>.<br>
-      <b>A:</b> click = panel off/on · hold = brighter &nbsp;|&nbsp; <b>B:</b> click = cycle no-flights mode · hold = dimmer<br>
-      A held brightness overrides the schedule and the light sensor until the next automatic change.</small>
-
-    <div class="sec">Flight list</div>
-    <div class="row">
-      <div><label>Max flights</label><input id="maxFlights" type="number" min="1" max="20" /></div>
-      <div><label>Fetch interval (s)</label><input id="fetchIntervalSeconds" type="number" min="5" /></div>
-      <div><label>Enrichment cache (s)</label><input id="enrichmentCacheSeconds" type="number" min="0" /></div>
-    </div>
-    <small class="help">Max flights also sizes the logo tile cache. Fetch interval below ~20s risks hitting OpenSky's rate limit. Enrichment cache is how long a looked-up route is remembered per flight leg before it is asked for again. Seconds per flight now lives under Display.</small>
-
-    <div class="sec">Light sensor (auto-off in the dark)</div>
-    <span class="check" style="margin-top:0"><input type="checkbox" id="lightSensorEnabled"><label>Enable ambient light sensor</label></span>
-    <div class="row">
-      <div><label>Sensor type</label>
-        <select id="lightSensorType">
-          <option value="analog">Analog LDR (ADC1 pin)</option>
-          <option value="bh1750">BH1750 lux (I2C)</option>
-          <option value="tcs3472">TCS3472 / TCS34725 (I2C)</option>
-        </select>
-        <!-- Pins come from the device: one index.html serves both the ESP32 and the
-             S3, whose maps differ (the S3 has no GPIO 22 at all). -->
-        <small class="help">I2C on this board: <span id="i2cPins">…</span></small>
-      </div>
-      <div><label>Analog pin (ADC1: <span id="adc1Range">…</span>)</label><input id="lightSensorPin" type="number" /></div>
-    </div>
-    <div class="row">
-      <div><label>Dark threshold</label><input id="lightDarkThreshold" type="number" /></div>
-      <div><label>Hysteresis</label><input id="lightHysteresis" type="number" /></div>
-    </div>
-    <span class="check"><input type="checkbox" id="lightSensorDimInstead"><label>Dim instead of fully off</label></span>
-    <div class="row"><div><label>Dim brightness (0–255)</label><input id="lightDimBrightness" type="number" min="0" max="255" /></div></div>
-    <small class="help" id="lightLive">Live reading appears here when enabled — set the threshold just above the dark value. The units depend on the sensor type, so tune against this number rather than guessing.</small>
-
-    <div class="sec">HUB75 panel</div>
-    <small class="help" style="color:var(--warn)">⚠ These must match your panel hardware. Wrong values can blank or scramble the display. Defaults suit a 128×64 panel.</small>
-    <label>Presets</label>
-    <div class="bar">
-      <button class="ghost" type="button" onclick="setPanel(64,32,1)">64×32</button>
-      <button class="ghost" type="button" onclick="setPanel(64,64,1)">64×64</button>
-      <button class="ghost" type="button" onclick="setPanel(64,64,2)">128×64 (Mini)</button>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <div><label>Panel width (px)</label><input id="panelResX" type="number" /></div>
-      <div><label>Panel height (px)</label><input id="panelResY" type="number" /></div>
-      <div><label>Panels chained</label><input id="panelChain" type="number" min="1" /></div>
-    </div>
-    <small class="help">Matrix width = panel width × panels chained (e.g. 64 × 2 = 128 wide). Wide panels use a logo-left card; square panels (64×64) use a stacked logo-on-top card. Changes take effect after a restart.</small>
-
-    <label style="margin-top:14px">Signal tuning — if pixels flicker or shift by one</label>
-    <span class="check" style="margin-top:0"><input type="checkbox" id="panelClkPhase"><label>Clock phase (uncheck first to fix an off-by-one shift)</label></span>
-    <div class="row" style="margin-top:8px">
-      <div><label>Driver chip</label>
-        <select id="panelDriverChip">
-          <option value="shift">Generic shift register (default)</option>
-          <option value="fm6126a">FM6126A</option>
-          <option value="fm6124">FM6124</option>
-          <option value="icn2038s">ICN2038S</option>
-          <option value="mbi5124">MBI5124</option>
-        </select>
-      </div>
-      <div><label>I2S clock (MHz)</label>
-        <select id="panelI2sSpeedMhz"><option value="8">8 (most stable)</option><option value="16">16</option><option value="20">20</option></select>
-      </div>
-      <div><label>Latch blanking</label><input id="panelLatchBlanking" type="number" min="1" max="4" /></div>
-    </div>
-    <small class="help">Start with: uncheck Clock phase. Still bad? Try driver = FM6126A. These apply after a restart. A 74HCT245 level shifter is the robust hardware fix.</small>
-  </details>
-
-  <details class="card">
-    <summary>WiFi</summary>
-
-    <label>WiFi network (SSID)</label>
-    <input id="wifiSsid" type="text" placeholder="Your WiFi name" />
-    <label>Password</label>
-    <input id="wifiPassword" type="password" placeholder="••••••••" />
-    <div class="bar" style="margin-top:10px">
-      <button class="ghost" onclick="scanWifi()">Scan networks</button>
-    </div>
-    <div id="scanlist" class="scanlist"></div>
-    <small class="help">Changing WiFi takes effect after a restart.</small>
-  </details>
-
-  <details class="card">
-    <summary>Firmware Update</summary>
-    <label for="firmwareFile">Firmware binary (.bin)</label>
-    <input id="firmwareFile" type="file" accept=".bin,application/octet-stream" />
-    <label for="firmwareSignature">Matching signature (.sig)</label>
-    <input id="firmwareSignature" type="file" accept=".sig,application/octet-stream" />
-    <label for="firmwareTargetFile">Build target (.txt)</label>
-    <input id="firmwareTargetFile" type="file" accept=".txt,text/plain" />
-    <small class="help">Select the matching files generated by the signing tool. This device accepts target <b id="firmwareTarget">…</b>. A successful upload restarts the device.</small>
-    <div class="bar" style="margin-top:10px">
-      <button id="firmwareUploadButton" onclick="uploadFirmware()">Verify and upload</button>
-      <span id="firmwareUploadState" class="pill" aria-live="polite"></span>
-    </div>
-  </details>
-
-  <details id="logosSection" class="card">
-    <summary>Logos</summary>
-    <div id="logoGrid" class="logo-grid"></div>
-  </details>
+    <details id="logosSection" class="card">
+      <summary>Logos</summary>
+      <div id="logoGrid" class="logo-grid"></div>
+    </details>
+  </section>
 
 </div>
 
@@ -1342,9 +1364,9 @@ async function scanWifi(){
     const s = await (await fetch('/api/status')).json();
     if('buildTarget' in s) $('firmwareTarget').textContent = s.buildTarget;
     const pill = $('connPill');
-    if(s.apMode){ pill.textContent='Setup AP'; pill.className='pill off'; }
-    else if(s.wifiConnected){ pill.textContent='Online'; pill.className='pill on'; }
-    else { pill.textContent='Offline'; pill.className='pill off'; }
+    if(s.apMode){ pill.textContent='Setup AP'; pill.className='pill off'; pill.title=pill.textContent; }
+    else if(s.wifiConnected){ pill.textContent='Online'; pill.className='pill on'; pill.title=pill.textContent; }
+    else { pill.textContent='Offline'; pill.className='pill off'; pill.title=pill.textContent; }
     $('status').innerHTML =
       `<span class="pill">${s.apMode?'AP':'WiFi'}: ${esc(s.ssid)||'-'}</span>`+
       `<span class="pill">IP ${s.ip||'-'}</span>`+
@@ -1417,7 +1439,7 @@ async function scanWifi(){
     // Never leave the pills frozen on last-known values as though they were
     // live -- a plausible-looking stale reading is a silent failure, on the
     // only diagnostic channel a wall-mounted board has.
-    const pill=$('connPill'); pill.textContent='Unreachable'; pill.className='pill off';
+    const pill=$('connPill'); pill.textContent='Unreachable'; pill.className='pill off'; pill.title=pill.textContent;
   }
   try{
     const f = await (await fetch('/api/flights')).json();
@@ -1517,6 +1539,24 @@ async function pollStatus(){
   try{ await loadStatus(); }
   finally{ statusBusy=false; statusTimer=setTimeout(pollStatus, 5000); }
 }
+// ---- Tabs -------------------------------------------------------------------
+// Wall: what the wall shows. Device: setup and diagnostics. One form across
+// both, so Save in the header saves every tab. The last tab is remembered.
+function showTab(name){
+  if(name!=='wall'&&name!=='device') name='wall';
+  for(const b of document.querySelectorAll('.tabs .tab'))
+    b.setAttribute('aria-selected', String(b.dataset.tab===name));
+  $('tab-wall').hidden = name!=='wall';
+  $('tab-device').hidden = name!=='device';
+  try{ localStorage.setItem('fwTab', name); }catch(e){}
+  // Previews measure their own width, which is 0 while hidden.
+  if(name==='wall') fitPanelPreviews();
+}
+for(const b of document.querySelectorAll('.tabs .tab'))
+  b.addEventListener('click',()=>showTab(b.dataset.tab));
+$('aircraftSection').addEventListener('toggle',()=>{ if($('aircraftSection').open) fitPanelPreviews(); });
+{ let t='wall'; try{ t=localStorage.getItem('fwTab')||'wall'; }catch(e){} showTab(t); }
+
 function loadAll(){
   loadSettings().catch(()=>{ toast('Could not load settings — Save stays disabled'); });
   pollStatus();

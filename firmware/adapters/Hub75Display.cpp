@@ -1632,7 +1632,10 @@ void Hub75Display::drawRadarScreen(uint8_t style)
             drawTextLine(tx, 1, truncateToColumns(String(clockBuf), cols), text);
         if (nearest == SIZE_MAX)
         {
-            drawTextLine(tx, 14, truncateToColumns(String("No aircraft"), cols), dim);
+            // "No aircraft" is 11 characters and the panel beside a 128x64
+            // scope fits 10, so it showed as "No air...". Same wording as
+            // the populated case instead.
+            drawTextLine(tx, 14, truncateToColumns(String("0 in range"), cols), dim);
             break;
         }
         drawTextLine(tx, 14, truncateToColumns(String((unsigned)blips.size()) + " in range", cols), dim);

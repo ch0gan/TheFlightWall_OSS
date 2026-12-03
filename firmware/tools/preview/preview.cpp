@@ -373,6 +373,8 @@ static std::vector<Scene> buildScenes()
                  { showNoFlights(d, "radar", nearbySky()); }});
     s.push_back({"noflights-radarinfo", "No flights: radar with info panel", P128x64, [](Hub75Display &d)
                  { showNoFlights(d, "radarinfo", nearbySky()); }});
+    s.push_back({"noflights-radarinfo-empty", "No flights: radar with info panel, empty sky", P128x64, [](Hub75Display &d)
+                 { showNoFlights(d, "radarinfo", {}); }});
     s.push_back({"noflights-radarwide", "No flights: radar scaled to the panel width", P128x64, [](Hub75Display &d)
                  { showNoFlights(d, "radarwide", nearbySky()); }});
     s.push_back({"noflights-radarzoom", "No flights: radar zoomed, Flightradar24 range (amber ticks = farther out)", P128x64, [](Hub75Display &d)
