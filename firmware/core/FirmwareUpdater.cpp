@@ -25,6 +25,23 @@
 #define FW_UPDATE_MANIFEST_URL "https://github.com/ch0gan/TheFlightWall_OSS/releases/latest/download/manifest.json"
 #endif
 
+// KEEP A NEW IMAGE PENDING UNTIL IT HAS PROVED ITSELF.
+//
+// The Arduino core declares this weak and returning false, and in that case
+// initArduino() marks every newly installed image valid as soon as it starts,
+// before setup() runs (cores/esp32/esp32-hal-misc.c). That silently disabled
+// rollback: markRunningImageValid() found nothing pending, so a new image that
+// booted but couldn't reach WiFi or fetch flights was kept, and the install date
+// was never recorded ("Installed unavailable" on the Status card).
+//
+// Returning true leaves the image PENDING_VERIFY. markRunningImageValid(), called
+// after the first successful flight fetch, approves it. If the device restarts
+// before then, the bootloader goes back to the previous image.
+extern "C" bool verifyRollbackLater()
+{
+    return true;
+}
+
 namespace
 {
     mbedtls_sha256_context localUploadHash;
