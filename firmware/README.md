@@ -37,6 +37,10 @@ This is a high-level overview of the firmware that powers TheFlightWall on ESP32
 - OTA firmware upload: use the `esp32s3` environment. The web UI is embedded in the firmware; `uploadfs` is not needed for web UI changes.
 - Reachable on the network at `http://flightwall.local` (mDNS) once connected.
 
+### Firmware releases
+
+Walls install updates from this repository's GitHub releases, signed with the project's key. For how a wall updates, how to publish a release, and where the signing key is kept, see [docs/releases.md](docs/releases.md).
+
 ### OTA upload from PowerShell
 Run from this firmware directory. Enter the same password as `FW_OTA_PASSWORD` in your local,
 gitignored `config/Secrets.h`; the prompt does not echo it and the environment variable is
@@ -62,7 +66,8 @@ then restart VS Code so PlatformIO inherits it. Select the `esp32s3` environment
 Upload. Keep the environment on `esp32s3-usb` when uploading over a cable instead.
 
 If the button reports `Authentication Failed`, confirm both password values match and that the
-firmware was last flashed with a non-empty `FW_OTA_PASSWORD`.
+wall has run a build with a non-empty `FW_OTA_PASSWORD` at least once. The wall saves that
+password, so a GitHub release, which is built without `Secrets.h`, keeps using it.
 
 ### Tests
 Three, and they run in different places.

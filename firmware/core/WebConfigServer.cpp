@@ -101,6 +101,10 @@ void WebConfigServer::registerRoutes()
                { handleWifiScan(); });
     _server.on("/api/restart", HTTP_POST, [this]()
                { handleRestart(); });
+    _server.on("/api/update/check", HTTP_POST, [this]()
+               { handleUpdateCheck(); });
+    _server.on("/api/update/install", HTTP_POST, [this]()
+               { handleUpdateInstall(); });
     _server.on("/api/ota", HTTP_POST, [this]()
                { handleOtaPost(); }, [this]()
                { handleOtaUpload(); });
@@ -219,6 +223,7 @@ void WebConfigServer::handleGetStatus()
     // True only in the window between an OTA reboot and the device proving it
     // works. Visible so a rollback is explicable rather than mysterious.
     doc["fwPendingVerify"] = FirmwareUpdater::awaitingValidation();
+    FirmwareUpdater::releaseStatusJson(doc["update"].to<JsonObject>(), g_settings.autoUpdate);
     doc["panelBrightness"] = _panelBrightness;
     doc["panelOff"] = _panelOff;
     doc["manualBrightness"] = _manualBrightness;
@@ -740,6 +745,30 @@ void WebConfigServer::handleWifiScan()
     String out;
     serializeJson(doc, out);
     _server.send(200, "application/json", out);
+}
+
+// Queues a GitHub release check; the page reads the result from /api/status.
+void WebConfigServer::handleUpdateCheck()
+{
+    FirmwareUpdater::checkForRelease();
+    _server.send(202, "application/json", "{\"ok\":true}");
+}
+
+// Queues the install. Progress and errors appear in /api/status's "update".
+void WebConfigServer::handleUpdateInstall()
+{
+    String error;
+    if (!FirmwareUpdater::installRelease(error))
+    {
+        JsonDocument doc;
+        doc["ok"] = false;
+        doc["error"] = error;
+        String body;
+        serializeJson(doc, body);
+        _server.send(409, "application/json", body);
+        return;
+    }
+    _server.send(202, "application/json", "{\"ok\":true}");
 }
 
 void WebConfigServer::handleRestart()

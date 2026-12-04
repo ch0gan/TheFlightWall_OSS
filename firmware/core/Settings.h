@@ -222,6 +222,11 @@ struct Settings
     // read HIGH (= released), so it produces no events.
     bool buttonsEnabled = true;
 
+    // ---- Firmware updates from GitHub releases ----
+    // Off by default: a check never installs anything unless this is on. When
+    // on, a newer release installs between 03:00 and 05:00 local time.
+    bool autoUpdate = false;
+
     // ---- Ambient light sensor (auto-off / dim when the room is dark) ----
     // Default ON as a TCS3472. Safe with no sensor attached: the chip-ID check fails,
     // readSensor() returns -1, and update() fail-safes to "lit" so the panel stays on.

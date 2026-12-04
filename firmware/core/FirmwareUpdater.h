@@ -20,6 +20,7 @@ here -- deliberately more than "reached setup()".
 #pragma once
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
 
 namespace FirmwareUpdater
 {
@@ -78,4 +79,66 @@ namespace FirmwareUpdater
     size_t writeLocalUpload(const uint8_t *data, size_t size);
     ApplyResult finishLocalUpload();
     void abortLocalUpload();
+
+    /**
+     * The ArduinoOTA password. A non-empty compiledIn (from Secrets.h) is
+     * saved to NVS and returned; an empty one returns the saved value.
+     *
+     * WHY NVS. A GitHub release is built without Secrets.h, so its
+     * FW_OTA_PASSWORD is empty. Without the saved copy, installing a release
+     * would switch off `pio run -t upload` over WiFi -- the recovery path if
+     * the signing key is ever lost.
+     */
+    String otaPassword(const char *compiledIn);
+
+    // ---- Updates from GitHub releases ---------------------------------------
+    //
+    // The release workflow (.github/workflows/release.yml) publishes
+    // manifest.json beside one signed image per board. The device reads the
+    // manifest from the latest release, and installs only an image whose
+    // ECDSA signature verifies against the key compiled into it. The TLS
+    // connection is not verified; the signature is the trust decision.
+    //
+    // The check and the download run in a task on core 0. Nothing here
+    // touches the display: loop() polls releaseProgress() and draws.
+
+    /**
+     * Call every loop() pass. networkUp: WiFi is connected. fetchIdle: no
+     * flight fetch is running. Queued checks and installs start only when
+     * both are true, so two TLS sessions never compete for memory.
+     * autoUpdate and localHour (-1 when the clock isn't set) drive the
+     * nightly install.
+     */
+    void releaseLoop(bool networkUp, bool fetchIdle, bool autoUpdate, int localHour);
+
+    /** Queue a manifest check. */
+    void checkForRelease();
+
+    /** Queue an install of the newer release. False, with error, if there is none or another update runs. */
+    bool installRelease(String &error);
+
+    /** True while a check or install task runs, or one is queued: don't start a flight fetch. */
+    bool releaseBusy();
+
+    /** Install progress 0-100, or -1 when no install is running. */
+    int releaseProgress();
+
+    /** The version being installed, for the update screen. */
+    String releaseInstallingVersion();
+
+    /**
+     * Read once by loop(): 1 = the install succeeded and the device should
+     * restart, -1 = it failed (see the status error), 0 = nothing new.
+     */
+    int consumeReleaseOutcome();
+
+    /** Fills /api/status's "update" object. */
+    void releaseStatusJson(JsonObject out, bool autoUpdate);
+
+    /**
+     * -1, 0 or 1 as a is older, the same as, or newer than b. Compares
+     * MAJOR.MINOR.PATCH and ignores a leading "v" and anything after "+"
+     * or "-", so "1.0.0+6a2e838-dirty" equals "1.0.0".
+     */
+    int compareVersions(const char *a, const char *b);
 }

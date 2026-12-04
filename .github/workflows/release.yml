@@ -1,0 +1,87 @@
+# Builds, signs and publishes a firmware release.
+#
+# To release: bump firmware/VERSION, commit, tag vX.Y.Z (matching VERSION),
+# and push the tag.
+#
+# The repository secret FW_SIGNING_KEY holds the PEM private key (ECDSA
+# P-256). Its public half must match config/FirmwareSigningKey.h.
+#
+# Devices read releases/latest/download/manifest.json.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require signing key
+        env:
+          FW_SIGNING_KEY: ${{ secrets.FW_SIGNING_KEY }}
+        run: |
+          if [ -z "$FW_SIGNING_KEY" ]; then
+            echo "::error::Secret FW_SIGNING_KEY is empty. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Check tag matches VERSION
+        run: |
+          file_version="$(tr -d '[:space:]' < VERSION)"
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [ "$tag_version" != "$file_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match firmware/VERSION ($file_version)."
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+
+      - run: pip install platformio
+
+      - name: Build
+        env:
+          FW_RELEASE_BUILD: "1"
+        run: pio run -e esp32s3 -e matrixportal_s3
+
+      - name: Write signing key and check it matches the firmware
+        env:
+          FW_SIGNING_KEY: ${{ secrets.FW_SIGNING_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$FW_SIGNING_KEY" > "$RUNNER_TEMP/fw-signing-key.pem"
+          # The two base64 lines of the PEM: the only runs of 40 or more
+          # base64 characters in that file.
+          compiled="$(tr -d '\r' < config/FirmwareSigningKey.h | grep -oE '[A-Za-z0-9+/=]{40,}' | tr -d '\n')"
+          actual="$(openssl ec -in "$RUNNER_TEMP/fw-signing-key.pem" -pubout 2>/dev/null | grep -v -e '-----' | tr -d '\n')"
+          if [ -z "$actual" ] || [ "$compiled" != "$actual" ]; then
+            echo "::error::FW_SIGNING_KEY does not match config/FirmwareSigningKey.h"
+            exit 1
+          fi
+
+      - name: Package
+        run: bash tools/release/package_release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/fw-signing-key.pem" dist
+
+      - name: Delete signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/fw-signing-key.pem"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: firmware/dist/*

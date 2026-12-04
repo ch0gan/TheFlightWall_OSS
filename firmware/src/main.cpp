@@ -821,15 +821,19 @@ static bool fetchSuppressedWhileDark()
  * without a cable -- which matters because a crash takes the cable away too.
  */
 // ---- Firmware update screen ---------------------------------------------------
-// Both update paths report here: ArduinoOTA (an upload from a PC) and the web
-// page's firmware upload. Redraws only when the percentage changes.
+// Every update path reports here: ArduinoOTA (an upload from a PC), the web
+// page's firmware upload, and GitHub releases. Redraws only when the
+// percentage changes.
 static int g_updatePct = -1;
 
-static void showUpdateProgress(int pct)
+// wake: light a dark panel so the update can be seen. A GitHub release passes
+// false, because it may be the nightly install in a dark room; the web page
+// shows its progress anyway.
+static void showUpdateProgress(int pct, const String &toVersion = "", bool wake = true)
 {
     if (pct == g_updatePct)
         return;
-    if (g_updatePct < 0)
+    if (g_updatePct < 0 && wake)
     {
         // First frame: make sure the panel is visible even if it was dark
         // (night, light sensor, or the off button) -- an update in progress
@@ -842,8 +846,10 @@ static void showUpdateProgress(int pct)
         }
         Serial.println("[update] started");
     }
+    if (g_updatePct < 0 && !wake)
+        Serial.println("[update] started");
     g_updatePct = pct;
-    g_display.displayUpdating(pct);
+    g_display.displayUpdating(pct, toVersion);
 }
 
 static void showUpdateFailed(const char *why)
@@ -934,10 +940,13 @@ void setup()
             MDNS.addService("http", "tcp", 80);
             Serial.printf("mDNS: http://%s.local\n", kMdnsHostname);
         }
-        if (strlen(FW_OTA_PASSWORD) > 0)
+        // From NVS, seeded by Secrets.h: a GitHub release is built without
+        // Secrets.h, and must keep the password the previous build saved.
+        const String otaPassword = FirmwareUpdater::otaPassword(FW_OTA_PASSWORD);
+        if (otaPassword.length() > 0)
         {
             ArduinoOTA.setHostname(kMdnsHostname);
-            ArduinoOTA.setPassword(FW_OTA_PASSWORD);
+            ArduinoOTA.setPassword(otaPassword.c_str());
             // These run inside ArduinoOTA.handle(), on loopTask, so drawing is safe.
             ArduinoOTA.onStart([]() { showUpdateProgress(0); });
             ArduinoOTA.onProgress([](unsigned int done, unsigned int total)
@@ -1033,6 +1042,42 @@ void loop()
     g_web.handle();
     if (g_arduinoOtaEnabled)
         ArduinoOTA.handle();
+
+    // GitHub release checks and installs (core/FirmwareUpdater.h). They start
+    // only between flight fetches, and the fetch below waits while one runs.
+    {
+        int localHour = -1;
+        if (clockIsSet())
+        {
+            const time_t t = time(nullptr);
+            struct tm lt;
+            localtime_r(&t, &lt);
+            localHour = lt.tm_hour;
+        }
+        FirmwareUpdater::releaseLoop(!g_apMode && WiFi.status() == WL_CONNECTED,
+                                     !g_fetchRunning, g_settings.autoUpdate, localHour);
+        const int outcome = FirmwareUpdater::consumeReleaseOutcome();
+        if (outcome == 1)
+        {
+            Serial.println("[update] GitHub release installed; restarting");
+            showUpdateProgress(100, FirmwareUpdater::releaseInstallingVersion(), false);
+            flushSettingsIfDirty();
+            delay(1000);
+            ESP.restart();
+        }
+        else if (outcome == -1)
+            showUpdateFailed("GitHub release");
+        // While the download runs, show only the update screen. A fetch that
+        // was already running when the install was queued still finishes
+        // below, so its result is applied and the install can start.
+        const int pct = FirmwareUpdater::releaseProgress();
+        if (pct >= 0 && !g_fetchRunning)
+        {
+            showUpdateProgress(pct, FirmwareUpdater::releaseInstallingVersion(), false);
+            delay(10);
+            return;
+        }
+    }
 
     if (g_web.consumeRestartRequested())
     {
@@ -1301,7 +1346,8 @@ void loop()
             g_lastFetchMs = millis();
         now = millis();
     }
-    if (!g_fetchRunning && (!g_firstFetchDone || (now - g_lastFetchMs >= intervalMs)))
+    if (!g_fetchRunning && !FirmwareUpdater::releaseBusy() &&
+        (!g_firstFetchDone || (now - g_lastFetchMs >= intervalMs)))
     {
         g_lastFetchMs = now;
         // Pairs every fetch outcome with the radio state that produced it, so a

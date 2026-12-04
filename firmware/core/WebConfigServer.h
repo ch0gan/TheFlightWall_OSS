@@ -180,6 +180,8 @@ private:
     void handleGeolocate();
     void handleWifiScan();
     void handleRestart();
+    void handleUpdateCheck();
+    void handleUpdateInstall();
       void handleOtaPost();
       void handleOtaUpload();
     void handleRoot();

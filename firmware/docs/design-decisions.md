@@ -4,6 +4,31 @@ This page records the design choices made for the LED panel and the web UI. Each
 
 The mockups of the options that weren't chosen aren't kept in git. The images here show the chosen design.
 
+## December 3, 2026: Firmware Update card with GitHub releases
+
+**Question:** How should the web UI's **Firmware Update** card show updates from GitHub releases, next to the existing upload from a file?
+
+| Option | Summary |
+|---|---|
+| **A (chosen), with the file upload collapsed** | One card. The GitHub section comes first: "Installed 1.0.0 · Latest 1.0.1", **Install** and **Check now**, and the nightly-install checkbox. **Install from a file** is a collapsed section under it. |
+| B | A separate **Updates** card with a small table, and the file upload in its own collapsed card |
+| C | One large status line with a single button that changes with the state, and the file upload folded inside |
+
+The mockup of A showed the file inputs open; the owner asked for them collapsed.
+
+**How it works:**
+
+- The pill shows **Update available**, **Up to date**, **Checking…**, **Check failed**, or the install percentage.
+- While an update installs, the buttons are replaced by a progress bar, and the page checks status every second.
+- The nightly-install checkbox is a setting, so it takes effect when you select **Save**.
+- For how updates work and how to publish one, see [releases.md](releases.md).
+
+**Files:** `data/index.html` (card), `core/FirmwareUpdater.cpp` (check and install), `core/WebConfigServer.cpp` (`/api/update/check`, `/api/update/install`, and `update` in `/api/status`), and `src/main.cpp` (update screen, and pausing flight checks).
+
+| Update available | Installing | Up to date |
+|---|---|---|
+| ![Firmware Update card with an update available](design-decisions/2026-12-03-firmware-update/update-available.png) | ![Firmware Update card installing at 42 percent](design-decisions/2026-12-03-firmware-update/installing.png) | ![Firmware Update card up to date](design-decisions/2026-12-03-firmware-update/up-to-date.png) |
+
 ## December 3, 2026: radar aircraft counts and next-check countdown
 
 **Question:** How should the web UI show the number of aircraft inside each radar ring, and how should the web UI and the LED radar-with-info screen count down to the next flight check?

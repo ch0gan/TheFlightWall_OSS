@@ -325,6 +325,9 @@ String Settings::serialize(bool redactSecrets) const
     JsonObject btn = doc.createNestedObject("buttons");
     btn["enabled"] = buttonsEnabled;
 
+    JsonObject upd = doc.createNestedObject("updates");
+    upd["auto"] = autoUpdate;
+
     JsonObject light = doc.createNestedObject("light");
     light["enabled"] = lightSensorEnabled;
     light["type"] = lightSensorTypeName(lightSensorType);
@@ -572,6 +575,13 @@ bool Settings::fromJson(const String &in)
         JsonObject btn = doc["buttons"];
         if (btn.containsKey("enabled"))
             buttonsEnabled = btn["enabled"].as<bool>();
+    }
+
+    if (doc.containsKey("updates"))
+    {
+        JsonObject upd = doc["updates"];
+        if (upd.containsKey("auto"))
+            autoUpdate = upd["auto"].as<bool>();
     }
 
     if (doc.containsKey("light"))

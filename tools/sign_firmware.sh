@@ -1,35 +1,30 @@
 #!/usr/bin/env bash
 #
-# Sign a firmware image for over-the-air delivery, and lay out the three files
-# the server needs beside each other.
+# Sign a local firmware build, for the web UI's "Install from a file". GitHub
+# releases are signed by .github/workflows/release.yml instead; see
+# firmware/docs/releases.md.
 #
 #   ./tools/sign_firmware.sh [path/to/firmware.bin] [outdir]
 #
 # Defaults to the ESP32-S3 build output and ./dist/firmware.
 #
-# WHY A SIGNATURE. The device fetches over TLS it does not verify, and pinning a
-# CA was rejected for firmware: the server is behind Cloudflare, the chain
-# belongs to someone else and rotates, and a pin that stops matching is a device
-# that can no longer update -- with the fix only deliverable by update. Signing
-# moves the trust decision off the transport. A hostile network can serve any
-# bytes it likes; without the private key it cannot make them boot.
+# WHY A SIGNATURE. The device downloads over TLS it does not verify. Signing
+# moves the trust decision off the transport: whoever serves the bytes, without
+# the private key they cannot make them boot.
 #
-# THE PRIVATE KEY IS NOT IN THIS REPOSITORY and must never be. It lives in
-# 1Password (vault `tinkerex`, document `flightwall-firmware-signing-key`),
-# alongside the other secrets this project uses -- the same place
-# server/.kamal/secrets pulls from. Losing it means every future update needs a
-# cable; leaking it means anyone who can answer the device's HTTP request owns
-# the wall permanently.
+# THE PRIVATE KEY IS NOT IN THIS REPOSITORY and must never be. This script reads
+# it from $FLIGHTWALL_SIGNING_KEY, or from ~/.flightwall/fw-signing-key.pem
+# (%USERPROFILE%\.flightwall\fw-signing-key.pem on Windows). The backup is in
+# the owner's password manager, and the release workflow uses the GitHub secret
+# FW_SIGNING_KEY. Leaking it means anyone who can answer the device's download
+# request owns the wall.
 #
-# It is fetched to a mode-600 temp file for the length of one signing run and
-# removed on exit, so it need not sit on any disk between releases. A local file
-# at $FLIGHTWALL_SIGNING_KEY is still honoured and takes precedence, for working
-# offline or from another machine.
+# If the 1Password CLI (`op`) is installed and no local file exists, the script
+# can also fetch the key into a temp file for one run; set
+# FLIGHTWALL_SIGNING_KEY_ITEM and FLIGHTWALL_SIGNING_KEY_VAULT to point at it.
 #
 # The public half lives in firmware/config/FirmwareSigningKey.h and is compiled
-# into the device. Changing the key requires flashing over a cable, by design:
-# an image signed with a new key cannot be verified by a device that only knows
-# the old one.
+# into the device. For how to replace the key, see firmware/docs/releases.md.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -38,7 +33,7 @@ BIN="${1:-firmware/.pio/build/esp32s3/firmware.bin}"
 OUT="${2:-dist/firmware}"
 KEY="${FLIGHTWALL_SIGNING_KEY:-$HOME/.flightwall/fw-signing-key.pem}"
 OP_ITEM="${FLIGHTWALL_SIGNING_KEY_ITEM:-flightwall-firmware-signing-key}"
-OP_VAULT="${FLIGHTWALL_SIGNING_KEY_VAULT:-tinkerex}"
+OP_VAULT="${FLIGHTWALL_SIGNING_KEY_VAULT:-Private}"
 
 # A local file wins if present; otherwise pull from 1Password into a temp file
 # that exists only for this run. mktemp creates it mode 600 BEFORE anything is
@@ -145,6 +140,7 @@ cat <<EOF
   sha256   $SHA
   sig      $OUT/firmware.sig ($(wc -c < "$OUT/firmware.sig" | tr -d ' ') bytes, DER)
 
-Upload all four to the server's asset volume under assets/firmware/.
+To install: on the wall's web page, open Device > Firmware Update > Install
+from a file, and select firmware.bin, firmware.sig, and target.txt.
 Only boards built as '$TARGET' will accept this image.
 EOF

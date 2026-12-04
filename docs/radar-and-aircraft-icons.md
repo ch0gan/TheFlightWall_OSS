@@ -129,6 +129,21 @@ How it behaves:
 
 The **Total in range** column shows how many eligible aircraft the latest feed had in each band. The row of pills below the table shows API call counts for the last 24 hours, which helps you tune the intervals against the request volume.
 
+#### Future enhancement ideas
+
+These ideas were assessed on December 3, 2026, and aren't built.
+
+**Check again when an approaching aircraft should arrive.** When no aircraft is inside the display radius but one in the watch ring is heading toward it, the device could schedule the next check for just after that aircraft's estimated arrival, instead of waiting out the full band interval.
+
+- **Problem it solves:** with the defaults (10 km display radius, 10–20 km outer band, 30-second interval), an aircraft at about 140 m/s covers about 4 km between checks. An arrival 10–14 km out can appear on the panel up to about 30 seconds late.
+- **Sources:** FR24 Area mode only. It's the only source that fetches beyond the display radius. OpenSky and adsb.lol fetch only the display radius, so they never see an aircraft before it arrives.
+- **Data:** the fetcher already keeps each watch-ring aircraft's position, ground speed, and track (`velocity` and `heading` in `models/StateVector.h`).
+- **Estimate:** project each aircraft in a straight line along its track, in flat local coordinates around the center, and solve for the time it first crosses the display circle. Skip aircraft that have no speed or track, are moving away, or would miss the circle. Subtract the time since the fetch.
+- **Interval:** use the shorter of the band interval and the estimate plus a margin of about 3 seconds, with the usual 5-second minimum. The estimate can only shorten the wait, never lengthen it. The failure and empty-reply backoff still applies afterward, so a rate-limited feed still slows the device down.
+- **Countdowns:** the web countdown and the LED sweep hand would follow automatically, because both read the same interval.
+- **Risks:** a few extra requests to FR24, which is an unofficial feed that limits request rates. Aircraft that turn make the estimate wrong, so some early checks find nothing.
+- **Size:** a pure helper in `utils/FetchCadence.h` (about 40 lines) with 6 to 8 host tests, plus about 10 lines in `src/main.cpp` and `core/FlightDataFetcher.cpp` to pass the earliest estimate along.
+
 ### Full-panel radar when there are no flights
 
 The **When no flights** setting, under **Display**, has four radar screens. They draw the aircraft that the device knows about outside the display radius, so an empty wall still shows the traffic around it.
