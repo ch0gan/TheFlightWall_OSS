@@ -4,6 +4,28 @@ This page records the design choices made for the LED panel and the web UI. Each
 
 The mockups of the options that weren't chosen aren't kept in git. The images here show the chosen design.
 
+## December 4, 2026: Check now button on the radar card
+
+**Question:** Where should a button that starts a flight check right away go on the **Area radar** card?
+
+| Option | Summary |
+|---|---|
+| A | A small **Check now** button at the right end of the **Next check** label |
+| **B (chosen)** | A round ↻ button beside the countdown, with a **Check now** tooltip |
+| C | A full-width **Check now** button under the countdown |
+
+**How it works:**
+
+- Selecting ↻ skips the rest of the wait once. After that check, the normal interval and backoff continue.
+- The button is unavailable while a check runs, while the panel is dark, when a check is already due, and for 5 seconds after any check. The wall enforces the same 5-second gap, and ignores a request made while the panel is dark.
+- The page sends `POST /api/check-now`. The wall answers 409 with a reason if a check is running or the panel is dark.
+
+**Files:** `data/index.html` (`radarCheckNow`, `checkNow()`, and `renderRadarNext()`), `core/WebConfigServer.cpp` (`handleCheckNow`), and `src/main.cpp` (`kCheckNowGapMs`).
+
+| Before | Chosen: B |
+|---|---|
+| ![Radar card without the button](design-decisions/2026-12-04-check-now/before.png) | ![Radar card with the round check-now button](design-decisions/2026-12-04-check-now/option-b.png) |
+
 ## December 4, 2026: boot screen
 
 **Question:** What should the LED panel show from power-on until the wall is ready, instead of the "WiFi OK" message, the "..." screen, and a no-flights screen that appeared before the first flight check had answered?

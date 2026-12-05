@@ -61,6 +61,9 @@
   .radar-counts td { border-top:1px solid var(--line); padding:5px 4px; color:var(--muted); }
   .radar-counts .n { text-align:right; color:var(--fg); font-weight:600; font-variant-numeric:tabular-nums; }
   .radar-next { margin-top:6px; font-size:12px; color:var(--muted); }
+  .radar-next-row { display:flex; align-items:center; gap:10px; }
+  .radar-check-now { flex:none; width:30px; height:30px; padding:0; border-radius:50%; font-size:16px; line-height:1; display:grid; place-items:center; }
+  .radar-check-now:disabled { opacity:.4; cursor:default; }
   .radar-next-time { display:block; font-size:26px; font-weight:600; line-height:1.2; color:var(--fg); font-variant-numeric:tabular-nums; }
   .radar-swatch { width:10px; height:10px; flex:none; border-radius:50%; background:var(--swatch); }
   .radar-note { color:var(--muted); font-size:12px; }
@@ -173,7 +176,10 @@
           <div id="radarLegend" class="radar-legend"></div>
           <div id="radarNext" class="radar-next" hidden>
             Next check
-            <span id="radarNextText" class="radar-next-time"></span>
+            <div class="radar-next-row">
+              <span id="radarNextText" class="radar-next-time"></span>
+              <button type="button" id="radarCheckNow" class="ghost radar-check-now" title="Check now" aria-label="Check now" onclick="checkNow()">↻</button>
+            </div>
             <span id="radarNextEvery"></span>
           </div>
           <small id="radarNote" class="radar-note"></small>
@@ -454,17 +460,19 @@
       <small class="help">Start with: uncheck Clock phase. Still bad? Try driver = FM6126A. These apply after a restart. A 74HCT245 level shifter is the robust hardware fix.</small>
     </details>
 
-    <details class="card">
+    <details id="wifiSection" class="card">
       <summary>WiFi</summary>
-
-      <label>WiFi network (SSID)</label>
-      <input id="wifiSsid" type="text" placeholder="Your WiFi name" />
-      <label>Password</label>
-      <input id="wifiPassword" type="password" placeholder="••••••••" />
-      <div class="bar" style="margin-top:10px">
-        <button class="ghost" onclick="scanWifi()">Scan networks</button>
+      <!-- Taken out of the page while this card is collapsed; see parkWhenClosed(). -->
+      <div id="wifiFields">
+        <label>WiFi network (SSID)</label>
+        <input id="wifiSsid" type="text" placeholder="Your WiFi name" />
+        <label>Password</label>
+        <input id="wifiPassword" type="password" placeholder="••••••••" />
+        <div class="bar" style="margin-top:10px">
+          <button class="ghost" onclick="scanWifi()">Scan networks</button>
+        </div>
+        <div id="scanlist" class="scanlist"></div>
       </div>
-      <div id="scanlist" class="scanlist"></div>
       <small class="help">Changing WiFi takes effect after a restart.</small>
     </details>
 
@@ -506,7 +514,21 @@
 <div id="toast" class="toast"></div>
 
 <script>
-const $ = id => document.getElementById(id);
+// Fields taken out of the page by parkWhenClosed() still answer to $().
+const parkedFields = document.createElement('div');
+const $ = id => document.getElementById(id) || parkedFields.querySelector('#'+CSS.escape(id));
+// LastPass draws its icon beside a login-like field even while the field's
+// card is collapsed, at the spot the field would have if the card were open.
+// For the WiFi card that spot is the Firmware Update card. data-lpignore
+// didn't stop it, so the fields leave the page while their card is closed.
+function parkWhenClosed(sectionId, fieldsId){
+  const section=$(sectionId), fields=$(fieldsId), spot=document.createComment(fieldsId);
+  fields.before(spot);
+  const sync=()=>{ if(section.open) spot.after(fields); else parkedFields.append(fields); };
+  section.addEventListener('toggle',sync);
+  sync();
+}
+parkWhenClosed('wifiSection','wifiFields');
 // HTML-escape before interpolating into innerHTML. Needed for anything that
 // isn't a fixed firmware string: flight fields ultimately come off the wire
 // (ADS-B callsigns are constrained, but airline names from third-party
@@ -1103,10 +1125,29 @@ function renderRadarNext(){
   else if(left<500) text='Due';
   else { const secs=Math.ceil(left/1000); text=`${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`; }
   $('radarNextText').textContent=text;
+  // Unavailable while a check runs, while the panel is dark, when one is
+  // already due, and for 5 s after a check (the device enforces the same gap).
+  const sinceLast=interval-left;
+  $('radarCheckNow').disabled=checkNowSent||n.state!=='waiting'||left<500||(interval&&sinceLast<5000);
   $('radarNextEvery').textContent=n.state==='paused'?'panel is dark'
     :interval?`every ${Math.round(interval/1000)} seconds`:'';
 }
 setInterval(()=>{ if(radarNextCheck&&$('areaRadarSection').open) renderRadarNext(); },1000);
+
+// Check now: the device runs the next check at once. The button stays off
+// until the next radar poll reports the check.
+let checkNowSent=false;
+async function checkNow(){
+  checkNowSent=true; $('radarCheckNow').disabled=true;
+  try{
+    const r=await fetch('/api/check-now',{method:'POST'});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||j.ok===false) throw new Error(j.error||`HTTP ${r.status}`);
+    if(radarNextCheck) radarNextCheck={...radarNextCheck,state:'checking'};
+    renderRadarNext();
+  }catch(e){ toast(e.message||'Could not start a check'); }
+  setTimeout(async()=>{ checkNowSent=false; await refreshRadarData(); },1500);
+}
 
 async function refreshRadarData(){
   if(radarBusy) return;

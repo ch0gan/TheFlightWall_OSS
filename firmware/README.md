@@ -15,7 +15,7 @@ This is a high-level overview of the firmware that powers TheFlightWall on ESP32
 ### Key components
 - **src/main.cpp**: Entry point. Loads settings, connects WiFi (or starts setup AP), starts the web server + NTP, then periodically fetches/enriches/renders and applies scheduled brightness.
 - **core/Settings**: Runtime, web-editable settings persisted to `/settings.json` on LittleFS; seeded from the compile-time `config/*.h` defaults on first boot.
-- **core/WebConfigServer**: HTTP server + REST API (`/api/settings`, `/api/status`, `/api/flights`, `/api/wifiscan`, `/api/restart`) and captive-portal DNS for setup mode.
+- **core/WebConfigServer**: HTTP server + REST API (`/api/settings`, `/api/status`, `/api/flights`, `/api/wifiscan`, `/api/restart`, `/api/check-now`) and captive-portal DNS for setup mode.
 - **core/FlightDataFetcher**: Orchestrates both tracking modes; applies filters + the maxFlights cap; merges metrics; enriches names.
 - **adapters/OpenSkyFetcher**: Queries OpenSky states/all with OAuth; parses and filters by geo. Reads credentials from runtime settings.
 - **adapters/AdsbLolFetcher**: Keyless position source backed by adsb.lol; fills aircraft type, registration, and a precomputed distance/bearing inline, so it replaces the per-flight aircraft lookup as well as the state feed. No route — enrichment still runs on top of it.

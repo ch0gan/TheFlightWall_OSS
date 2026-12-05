@@ -123,6 +123,8 @@ public:
     // One-shot flags consumed by the main loop.
     bool consumeSettingsChanged();
     bool consumeRestartRequested();
+    // Set by POST /api/check-now. main.cpp decides whether a check can start.
+    bool consumeCheckNowRequested();
 
 private:
     WebServer _server;
@@ -150,6 +152,7 @@ private:
 
     volatile bool _settingsChanged = false;
     volatile bool _restartRequested = false;
+    volatile bool _checkNowRequested = false;
     uint8_t _otaSignature[128] = {};
     size_t _otaSignatureSize = 0;
     char _otaTarget[32] = {};
@@ -181,6 +184,7 @@ private:
     void handleWifiScan();
     void handleRestart();
     void handleUpdateCheck();
+    void handleCheckNow();
     void handleUpdateInstall();
       void handleOtaPost();
       void handleOtaUpload();

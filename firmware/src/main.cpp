@@ -129,6 +129,8 @@ static const unsigned long kApPanelLitMs = 60UL * 1000UL;
 // router that came up late does not strand the panel for the evening.
 static const unsigned long kApRetryAfterMs = 10UL * 60UL * 1000UL;
 static unsigned long g_lastFetchMs = 0;
+// Check now is ignored this soon after a check, matching the web button.
+static const unsigned long kCheckNowGapMs = 5000;
 static unsigned long g_lastRenderMs = 0;
 static bool g_firstFetchDone = false;
 
@@ -1436,6 +1438,10 @@ void loop()
         RadioDiag::logSnapshot("heartbeat");
     }
 
+    // Taken every pass so a request made while the panel is dark is dropped,
+    // not left to fire hours later when it lights.
+    const bool checkNowRequested = g_web.consumeCheckNowRequested();
+
     if (fetchSuppressedWhileDark())
     {
         g_web.setFetchTiming(2, 0, 0);
@@ -1484,6 +1490,15 @@ void loop()
         if (g_lastFetchMs != 0)
             g_lastFetchMs = millis();
         now = millis();
+    }
+    // The radar card's Check now: run the next check at once by marking it due,
+    // the same way a settings save does. Not within kCheckNowGapMs of the last
+    // check, so repeated presses can't hammer the source.
+    if (checkNowRequested && !g_fetchRunning && g_firstFetchDone && g_lastFetchMs != 0 &&
+        now - g_lastFetchMs >= kCheckNowGapMs)
+    {
+        Serial.println("Check now requested from the web page");
+        g_lastFetchMs = 0;
     }
     // While booting, the first fetch waits for the clock, up to kBootClockWaitMs.
     const bool bootClockWait = g_booting && !g_firstFetchDone && !clockIsSet() &&

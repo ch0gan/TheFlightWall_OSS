@@ -62,6 +62,16 @@ bool WebConfigServer::consumeSettingsChanged()
     return false;
 }
 
+bool WebConfigServer::consumeCheckNowRequested()
+{
+    if (_checkNowRequested)
+    {
+        _checkNowRequested = false;
+        return true;
+    }
+    return false;
+}
+
 bool WebConfigServer::consumeRestartRequested()
 {
     if (_restartRequested)
@@ -101,6 +111,8 @@ void WebConfigServer::registerRoutes()
                { handleWifiScan(); });
     _server.on("/api/restart", HTTP_POST, [this]()
                { handleRestart(); });
+    _server.on("/api/check-now", HTTP_POST, [this]()
+               { handleCheckNow(); });
     _server.on("/api/update/check", HTTP_POST, [this]()
                { handleUpdateCheck(); });
     _server.on("/api/update/install", HTTP_POST, [this]()
@@ -748,6 +760,22 @@ void WebConfigServer::handleWifiScan()
 }
 
 // Queues a GitHub release check; the page reads the result from /api/status.
+// The radar card's check-now button: skip the rest of the wait, once. Refused
+// while a check runs or the panel is dark; main.cpp also skips it within 5 s
+// of the last check, which is what keeps it from hammering the source.
+void WebConfigServer::handleCheckNow()
+{
+    if (_fetchState == 1 || _fetchState == 2)
+    {
+        _server.send(409, "application/json",
+                     _fetchState == 1 ? "{\"ok\":false,\"error\":\"A check is already running\"}"
+                                      : "{\"ok\":false,\"error\":\"The panel is dark\"}");
+        return;
+    }
+    _checkNowRequested = true;
+    _server.send(202, "application/json", "{\"ok\":true}");
+}
+
 void WebConfigServer::handleUpdateCheck()
 {
     FirmwareUpdater::checkForRelease();
