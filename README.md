@@ -132,7 +132,30 @@ The firmware can be built and uploaded to the ESP32 using [PlatformIO](https://p
 There is no app to install — the device hosts its own configuration page.
 
 ### First-time setup (WiFi provisioning)
-On first boot (no WiFi saved yet) the wall starts a setup access point named **`FlightWall-Setup`**. Connect your phone/laptop to it and a captive-portal config page opens automatically (or browse to `http://192.168.4.1`). Enter your WiFi + API keys, save, and restart. After that the wall joins your network — the display shows its IP on boot, and you can reach the same page at **`http://flightwall.local/`** (mDNS) or `http://<that-ip>/`.
+On first boot (no WiFi saved yet) the wall starts a setup access point named **`FlightWall-Setup`**. Connect your phone/laptop to it and a captive-portal config page opens automatically (or browse to `http://192.168.4.1`). Enter your WiFi + API keys, save, and restart. After that the wall joins your network — the startup checklist shows its IP address, and you can reach the same page at **`http://flightwall.local/`** (mDNS) or `http://<that-ip>/`.
+
+### What the wall shows at startup
+
+1. **Splash, 2 seconds.** The FlightWall logo, with the fork and release number on the bottom line, for example `ch0gan fork v1.0.1`. WiFi connects in the background meanwhile.
+2. **Startup checklist.** A row each for **WiFi**, **Clock**, and **Flights**, and the wall's IP address at the bottom. The checklist stays up until the first flight check succeeds, so the wall never shows "no aircraft" before it has asked.
+3. **Ready.** When the first check succeeds, **Flights** turns green with the number of aircraft found (the same number the radar shows as **in range**), and after 1 second the wall goes to its normal screen.
+
+| Splash | Checklist, first flight check | Ready |
+|---|---|---|
+| ![Splash with the fork and version](firmware/docs/design-decisions/2026-12-04-boot-screen/splash.png) | ![Startup checklist during the first flight check](firmware/docs/design-decisions/2026-12-04-boot-screen/first-flight-check.png) | ![Startup checklist with all steps done](firmware/docs/design-decisions/2026-12-04-boot-screen/ready.png) |
+
+Each row has a mark on the left and a detail on the right:
+
+| Mark | Meaning | Detail shown |
+|---|---|---|
+| Empty box | Waiting for an earlier step | Nothing, or **syncing** for a clock that's still setting |
+| Three amber dots | Working | The network name, or the flight source, such as **FR24** |
+| Green check | Done | The WiFi signal, the time, or the number of flights found |
+| Red cross | The flight check failed | **retry N**, with "*source* didn't answer" at the bottom |
+
+The first flight check waits up to 10 seconds for the clock. After that it runs anyway, because the radar screens don't need the time. A failed check is retried on the normal backoff schedule, starting at 60 seconds. If the wall can't join WiFi, it starts the **FlightWall-Setup** access point instead, as described in the preceding section.
+
+For the options considered for these screens, see [design decisions](firmware/docs/design-decisions.md).
 
 ### Set credentials over USB serial (no recompile)
 After flashing, you can also configure the device from the serial monitor — handy for setting WiFi without the setup AP or editing files:

@@ -4,6 +4,37 @@ This page records the design choices made for the LED panel and the web UI. Each
 
 The mockups of the options that weren't chosen aren't kept in git. The images here show the chosen design.
 
+## December 4, 2026: boot screen
+
+**Question:** What should the LED panel show from power-on until the wall is ready, instead of the "WiFi OK" message, the "..." screen, and a no-flights screen that appeared before the first flight check had answered?
+
+| Option | Summary |
+|---|---|
+| **A (chosen)** | A checklist: a FlightWall header with the version, a row each for WiFi, Clock, and Flights marked waiting, working, done, or failed, with a detail on the right, and the IP address or the failure reason at the bottom |
+| B | The splash with the version, three progress segments, and one status line |
+| C | A plane moving between WIFI, CLOCK, and FLIGHTS waypoints, with a status line |
+
+**How it works:**
+
+- The FlightWall splash shows first, for 2 seconds, with a dim bottom line "ch0gan fork v1.0.1" (the owner asked to keep the splash, and to mark the fork and version). Panels under 48 rows leave the bottom line out.
+- The checklist then replaces the WiFi messages and the "..." screen, and stays up until the first successful flight check, even one that finds no aircraft.
+- The first flight check waits for the clock for up to 10 seconds. After that the Clock row shows "syncing", and the check runs anyway, because the radar screens don't need the time.
+- When the first check succeeds, the Flights row turns green with the number of aircraft found, and the checklist stays up 1 more second so the check mark can be seen (the owner asked for this pause).
+- The count is every aircraft the radar shows, matching its **in range** number. It first counted only aircraft inside the display radius, so it often read "0 found" just before the radar showed 12.
+- If a check fails, the Flights row shows "retry N" in red and the footer names the source that didn't answer. Retries follow the normal backoff.
+- The version shows the release number only; a local build's commit is left off to fit.
+- On 32-row panels the separator and footer are dropped, and on narrow panels a detail that doesn't fit whole is left out.
+
+**Files:** `adapters/Hub75Display.cpp` (`displayBoot`, and the bottom line in `displaySplash`), `src/main.cpp` (`drawBoot`, and holding the first check for the clock), and `tools/preview/preview.cpp` (the `boot-*` scenes).
+
+| Splash, 2 s | Joining WiFi | First flight check |
+|---|---|---|
+| ![Splash with the fork and version](design-decisions/2026-12-04-boot-screen/splash.png) | ![Boot checklist joining WiFi](design-decisions/2026-12-04-boot-screen/joining-wifi.png) | ![Boot checklist during the first flight check](design-decisions/2026-12-04-boot-screen/first-flight-check.png) |
+
+| Ready, held 1 s | Check failed |
+|---|---|
+| ![Boot checklist with all three steps done](design-decisions/2026-12-04-boot-screen/ready.png) | ![Boot checklist with the flight check failed](design-decisions/2026-12-04-boot-screen/check-failed.png) |
+
 ## December 3, 2026: Firmware Update card with GitHub releases
 
 **Question:** How should the web UI's **Firmware Update** card show updates from GitHub releases, next to the existing upload from a file?

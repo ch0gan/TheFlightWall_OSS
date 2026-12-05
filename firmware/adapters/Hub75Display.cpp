@@ -1674,7 +1674,26 @@ void Hub75Display::drawRadarScreen(uint8_t style)
             drawTextLine(tx, 14, truncateToColumns(String("0 in range"), cols), dim);
             break;
         }
-        drawTextLine(tx, 14, truncateToColumns(String((unsigned)blips.size()) + " in range", cols), dim);
+        {
+            // "12 in range" is 11 characters and the panel beside a 128x64
+            // scope fits 10. Wrap at the last space that fits, into the empty
+            // row above "Nearest", rather than cutting it to "12 in r...".
+            const String inRange = String((unsigned)blips.size()) + " in range";
+            int sp = -1;
+            if ((int)inRange.length() > cols)
+                for (int i = 0; i <= cols && i < (int)inRange.length(); i++)
+                    if (inRange[i] == ' ')
+                        sp = i;
+            if (sp > 0)
+            {
+                // Two pixels higher than one line, so "range" doesn't touch
+                // "Nearest" at y=30.
+                drawTextLine(tx, 12, inRange.substring(0, sp), dim);
+                drawTextLine(tx, 20, truncateToColumns(inRange.substring(sp + 1), cols), dim);
+            }
+            else
+                drawTextLine(tx, 14, truncateToColumns(inRange, cols), dim);
+        }
         drawTextLine(tx, 30, truncateToColumns(String("Nearest"), cols), dim);
         const StateVector &s = *blips[nearest].s;
         const String ident = s.callsign.length()       ? s.callsign
@@ -1860,7 +1879,7 @@ void Hub75Display::displayLoadingScreen()
 // Everything is laid out from _matrixWidth/_matrixHeight and clamped, so it is
 // safe on 64x32 / 128x32 / 64x64 / 128x64 (and degrades gracefully on anything
 // smaller). When space is tight we drop the tagline first, then the glyph.
-void Hub75Display::displaySplash()
+void Hub75Display::displaySplash(const String &bottomLine)
 {
     if (!_canvas)
         return;
@@ -1899,12 +1918,17 @@ void Hub75Display::displaySplash()
             h += charH + 2;
         return h;
     };
-    if (blockHeight() > _matrixHeight)
+    // The bottom line takes the last text row, so the block centers in the
+    // space above it. Only on panels tall enough to keep the tagline too.
+    const bool showBottom = bottomLine.length() && _matrixHeight >= 48 &&
+                            (int)bottomLine.length() * charW <= _matrixWidth;
+    const int areaH = showBottom ? _matrixHeight - (charH + 1) : _matrixHeight;
+    if (blockHeight() > areaH)
         showTag = false;
-    if (blockHeight() > _matrixHeight)
+    if (blockHeight() > areaH)
         showGlyph = false;
 
-    int16_t y = (int16_t)((_matrixHeight - blockHeight()) / 2);
+    int16_t y = (int16_t)((areaH - blockHeight()) / 2);
     if (y < 0)
         y = 0;
 
@@ -1948,6 +1972,99 @@ void Hub75Display::displaySplash()
         drawTextLine(txx, y + 2, tagline, accent);
     }
 
+    // 4) Bottom line, dim gray, on the last text row.
+    if (showBottom)
+    {
+        const int bw = (int)bottomLine.length() * charW;
+        drawTextLine((int16_t)((_matrixWidth - bw) / 2), (int16_t)(_matrixHeight - charH),
+                     bottomLine, rgb565(110, 118, 130));
+    }
+
+    present();
+}
+
+// Startup checklist. Chosen in the boot-screen mockups, December 4, 2026
+// (docs/design-decisions.md). Laid out for 128x64; shorter panels drop the
+// separator and the footer, and narrow ones drop the details that don't fit.
+void Hub75Display::displayBoot(const String &version, const BootLine lines[3],
+                               const String &footer, bool footerWarn)
+{
+    if (!_canvas)
+        return;
+    _canvas->fillScreen(0);
+
+    const uint16_t white = rgb565(255, 255, 255), soft = rgb565(150, 160, 175),
+                   dim = rgb565(60, 66, 76), amber = rgb565(255, 170, 0),
+                   green = rgb565(30, 200, 90), red = rgb565(230, 50, 40),
+                   steel = rgb565(90, 130, 200);
+    const int W = _matrixWidth, H = _matrixHeight;
+    const bool tall = H >= 64;
+    auto textW = [](const String &s) { return (int)s.length() * 6; };
+
+    // Header: plane glyph, wordmark, version on the right.
+    int16_t hx = 0;
+    if (W >= 96)
+    {
+        const int16_t gx = 1, cy = 4;
+        _canvas->fillRect(gx + 2, cy - 1, 9, 2, steel);
+        _canvas->fillTriangle(gx + 11, cy - 1, gx + 11, cy + 1, gx + 13, cy, steel);
+        _canvas->fillTriangle(gx + 6, cy, gx + 2, cy - 4, gx + 8, cy, steel);
+        _canvas->fillTriangle(gx + 6, cy, gx + 2, cy + 4, gx + 8, cy, steel);
+        _canvas->fillTriangle(gx + 3, cy, gx + 1, cy - 2, gx + 4, cy, steel);
+        _canvas->fillTriangle(gx + 3, cy, gx + 1, cy + 2, gx + 4, cy, steel);
+        hx = 18;
+    }
+    const String word = "FlightWall";
+    if (hx + textW(word) <= W)
+        drawTextLine(hx, tall ? 1 : 0, word, white);
+    const String ver = "v" + version;
+    if (hx + textW(word) + 6 + textW(ver) <= W)
+        drawTextLine(W - textW(ver), tall ? 1 : 0, ver, soft);
+    if (tall)
+        _canvas->drawFastHLine(0, 11, W, dim);
+
+    // Rows.
+    static const char *const kNames[3] = {"WiFi", "Clock", "Flights"};
+    const int16_t top = tall ? 15 : 8, pitch = tall ? 11 : 8;
+    for (int i = 0; i < 3; i++)
+    {
+        const int16_t y = top + i * pitch;
+        const BootLine &ln = lines[i];
+        // A 5x5 mark: check, cross, three dots, or an empty box.
+        switch (ln.state)
+        {
+        case BootLine::Done:
+            _canvas->drawLine(2, y + 3, 3, y + 5, green);
+            _canvas->drawLine(3, y + 5, 6, y + 1, green);
+            _canvas->drawLine(3, y + 4, 6, y, green);
+            break;
+        case BootLine::Failed:
+            _canvas->drawLine(2, y + 1, 6, y + 5, red);
+            _canvas->drawLine(6, y + 1, 2, y + 5, red);
+            break;
+        case BootLine::Working:
+            for (int k = 0; k < 3; k++)
+                _canvas->drawPixel(2 + k * 2, y + 5, amber);
+            break;
+        default:
+            _canvas->drawRect(2, y + 1, 5, 5, dim);
+            break;
+        }
+        const String name = kNames[i];
+        drawTextLine(11, y, name, ln.state == BootLine::Waiting ? dim : white);
+        // A detail cut short ("10" for "10:42 AM") misleads, so it's shown
+        // whole or not at all.
+        const int room = W - (11 + textW(name) + 6);
+        if (ln.detail.length() && textW(ln.detail) <= room)
+            drawTextLine(W - textW(ln.detail), y, ln.detail, ln.state == BootLine::Failed ? red : soft);
+    }
+
+    // Footer.
+    if (tall && footer.length())
+    {
+        const String f = truncateToColumns(footer, W / 6);
+        drawTextLine((W - textW(f)) / 2, 56, f, footerWarn ? amber : dim);
+    }
     present();
 }
 

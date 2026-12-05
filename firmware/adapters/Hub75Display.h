@@ -49,7 +49,28 @@ public:
     // Resume it. The panel comes back BLANK -- stopping cleared the
     // framebuffer -- so redraw immediately after calling this.
     void startOutput();
-    void displaySplash(); // branded boot screen: wordmark + plane glyph + tagline
+    // Branded boot screen: wordmark + plane glyph + tagline, and an optional
+    // dim bottom line (the fork and version) on panels with room for it.
+    void displaySplash(const String &bottomLine = "");
+
+    // The startup checklist: a FlightWall header with the version, then one
+    // row each for WiFi, Clock and Flights, and a footer line (the IP address,
+    // or why the flight check failed). main.cpp shows it from power-on until
+    // the first successful flight check.
+    struct BootLine
+    {
+        enum State : uint8_t
+        {
+            Waiting = 0,
+            Working = 1,
+            Done = 2,
+            Failed = 3
+        };
+        State state = Waiting;
+        String detail; // right-aligned: signal, time, source, or "retry 2"
+    };
+    void displayBoot(const String &version, const BootLine lines[3],
+                     const String &footer, bool footerWarn);
     // Firmware update progress: a plane rolling down a runway bar. pct 0-100;
     // 100 shows "Restarting". toVersion "1.2.0" or "" when unknown.
     void displayUpdating(int pct, const String &toVersion = "");

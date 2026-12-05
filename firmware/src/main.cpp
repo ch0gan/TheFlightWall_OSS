@@ -35,6 +35,7 @@ Run loop:
 #include "core/ApiCallStats.h"
 #include "core/ClockLog.h"
 #include "utils/ClockValid.h"
+#include "utils/ClockFormat.h"
 #include "config/WiFiConfiguration.h"
 #include "core/FirmwareUpdater.h"
 #include "core/HttpJson.h"
@@ -130,6 +131,21 @@ static const unsigned long kApRetryAfterMs = 10UL * 60UL * 1000UL;
 static unsigned long g_lastFetchMs = 0;
 static unsigned long g_lastRenderMs = 0;
 static bool g_firstFetchDone = false;
+
+// ---- Boot checklist (Hub75Display::displayBoot) ----
+// The panel shows the checklist from power-on until the first SUCCESSFUL flight
+// fetch, even one that finds no aircraft. Before this, the no-flights screen came
+// up while the first fetch was still in flight, which read as "empty sky".
+static bool g_booting = true;
+static uint8_t g_bootWifi = 0;         // BootLine::State for the WiFi row
+static unsigned long g_bootWifiOkMs = 0; // when WiFi connected; starts the clock wait
+// How long the first fetch waits for the clock. The radar screens don't need
+// the time, so a slow NTP server doesn't hold the wall up for longer than this.
+static const unsigned long kBootClockWaitMs = 10000;
+// Set when the first fetch succeeds. The checklist stays up this long after,
+// with Flights checked, so the last check mark can actually be seen.
+static unsigned long g_bootReadyMs = 0;
+static const unsigned long kBootReadyHoldMs = 1000;
 static int g_appliedBrightness = -1;
 static std::vector<FlightInfo> g_lastFlights;
 static uint8_t g_consecutiveFailures = 0;      // drives the fetch backoff
@@ -601,6 +617,109 @@ static void applyFetchResult(std::vector<FlightInfo> flights, bool ok, size_t en
                              double nearestDistanceKm, WatchBandCounts fr24BandCounts,
                              bool fr24BandCountsValid, std::vector<StateVector> radarStates);
 
+static const char *bootSourceName()
+{
+    if (g_settings.mode == TrackingMode::Flights)
+        return "AeroAPI";
+    switch (g_settings.positionSource)
+    {
+    case PositionSource::FlightRadar24:
+        return "FR24";
+    case PositionSource::AdsbLol:
+        return "adsb.lol";
+    default:
+        return "OpenSky";
+    }
+}
+
+// Draws the boot checklist from the current state. Redraws only when the text
+// on it changes, so calling it every loop pass is cheap.
+static void drawBoot()
+{
+    using BL = Hub75Display::BootLine;
+    BL lines[3];
+    String footer;
+    bool warn = false;
+
+    lines[0].state = (BL::State)g_bootWifi;
+    if (g_bootWifi == BL::Working)
+        lines[0].detail = g_settings.wifiSsid;
+    else if (g_bootWifi == BL::Done)
+        lines[0].detail = String(WiFi.RSSI()) + " dBm";
+
+    if (g_bootWifi == BL::Done)
+    {
+        footer = WiFi.localIP().toString();
+        if (clockIsSet())
+        {
+            const time_t t = time(nullptr);
+            struct tm lt;
+            localtime_r(&t, &lt);
+            char buf[12];
+            formatClock12(lt.tm_hour, lt.tm_min, buf, sizeof(buf));
+            lines[1].state = BL::Done;
+            lines[1].detail = buf;
+        }
+        else if (millis() - g_bootWifiOkMs < kBootClockWaitMs)
+            lines[1].state = BL::Working;
+        else
+            lines[1].detail = "syncing"; // gave up waiting; still syncing
+
+        const bool clockGateOpen = lines[1].state != BL::Working;
+        if (g_bootReadyMs != 0)
+        {
+            lines[2].state = BL::Done;
+            // The same number the radar shows next ("12 in range"): every
+            // aircraft with a position in Area mode, not only those inside
+            // the display radius, which is often 0.
+            unsigned n = (unsigned)g_lastFlights.size();
+            if (g_settings.mode == TrackingMode::Area)
+            {
+                n = 0;
+                for (const StateVector &s : g_lastRadarStates)
+                    if (std::isfinite(s.lat) && std::isfinite(s.lon))
+                        n++;
+            }
+            lines[2].detail = String(n) + " found";
+        }
+        else if (g_consecutiveFailures > 0)
+        {
+            const unsigned tries = g_consecutiveFailures;
+            if (g_fetchRunning)
+            {
+                lines[2].state = BL::Working;
+                lines[2].detail = String("try ") + (tries + 1);
+            }
+            else
+            {
+                lines[2].state = BL::Failed;
+                lines[2].detail = String("retry ") + tries;
+                footer = String(bootSourceName()) + " didn't answer";
+                warn = true;
+            }
+        }
+        else if (clockGateOpen)
+        {
+            lines[2].state = BL::Working;
+            lines[2].detail = bootSourceName();
+        }
+    }
+
+    String version = FirmwareUpdater::runningVersion();
+    const int plus = version.indexOf('+');
+    if (plus > 0)
+        version = version.substring(0, plus);
+
+    static String s_lastKey;
+    String key = version + "|" + footer + "|" + (warn ? "1" : "0");
+    for (const BL &l : lines)
+        key += String("|") + (int)l.state + l.detail;
+    if (key == s_lastKey)
+        return;
+    s_lastKey = key;
+    g_display.displayBoot(version, lines, footer, warn);
+}
+
 static void startFetch()
 {
     logHeap("cycle-start");
@@ -706,6 +825,17 @@ static void applyFetchResult(std::vector<FlightInfo> flights, bool ok, size_t en
     // A no-op on a cable-flashed build, which is not pending anything.
     FirmwareUpdater::markRunningImageValid();
 
+    if (g_booting)
+    {
+        // The wall is ready. Show Flights checked for kBootReadyHoldMs, then
+        // loop() leaves the checklist in its 200 ms render path.
+        if (g_bootReadyMs == 0)
+            g_bootReadyMs = millis() ? millis() : 1;
+        drawBoot();
+        g_lastRenderMs = millis();
+        g_firstFetchDone = true;
+        return;
+    }
     // A fetch always supplies fresh data: force a recompose even if the cycled
     // index is unchanged. The 200ms re-render path deliberately does NOT do this.
     g_display.markFlightsUpdated();
@@ -920,20 +1050,28 @@ void setup()
     g_appliedBrightness = g_settings.brightness;
     g_light.begin();
     g_buttons.begin();
-    g_display.displaySplash();
-    delay(1500); // hold the branded splash briefly before WiFi status takes over
-
-    // The panel exists now, so the status the old connectWifiSta() used to draw
-    // before associating happens here instead.
-    if (wifiStarting)
-        g_display.displayMessage(String("WiFi: ") + g_settings.wifiSsid);
+    // The splash, with the fork and release number, while WiFi associates in
+    // the background. Then the boot checklist, which replaces the old
+    // "WiFi OK" and "..." screens and stays up until the first successful
+    // flight fetch; see drawBoot().
+    {
+        String version = FirmwareUpdater::runningVersion();
+        const int plus = version.indexOf('+');
+        if (plus > 0)
+            version = version.substring(0, plus);
+        g_display.displaySplash("ch0gan fork v" + version);
+        delay(2000);
+    }
+    g_bootWifi = wifiStarting ? Hub75Display::BootLine::Working : Hub75Display::BootLine::Waiting;
+    drawBoot();
     bool connected = wifiStarting && awaitWifiSta();
     if (connected)
     {
         Serial.print("WiFi connected: ");
         Serial.println(WiFi.localIP());
-        g_display.displayMessage(String("WiFi OK\n") + WiFi.localIP().toString());
-        delay(2000);
+        g_bootWifi = Hub75Display::BootLine::Done;
+        g_bootWifiOkMs = millis();
+        drawBoot();
         // Advertise http://flightwall.local so the UI is reachable without the IP.
         if (MDNS.begin(kMdnsHostname))
         {
@@ -989,10 +1127,11 @@ void setup()
             }
         }
 
-        g_display.showLoading();
+        drawBoot();
     }
     else
     {
+        g_booting = false; // the setup screen takes over
         startSetupAp();
     }
 
@@ -1346,7 +1485,10 @@ void loop()
             g_lastFetchMs = millis();
         now = millis();
     }
-    if (!g_fetchRunning && !FirmwareUpdater::releaseBusy() &&
+    // While booting, the first fetch waits for the clock, up to kBootClockWaitMs.
+    const bool bootClockWait = g_booting && !g_firstFetchDone && !clockIsSet() &&
+                               millis() - g_bootWifiOkMs < kBootClockWaitMs;
+    if (!g_fetchRunning && !FirmwareUpdater::releaseBusy() && !bootClockWait &&
         (!g_firstFetchDone || (now - g_lastFetchMs >= intervalMs)))
     {
         g_lastFetchMs = now;
@@ -1360,7 +1502,16 @@ void loop()
         // Re-render the cached flights so multi-flight cycling advances at
         // cycleSeconds between network fetches.
         g_lastRenderMs = now;
-        g_display.displayFlights(g_lastFlights);
+        if (g_booting && g_bootReadyMs != 0 && now - g_bootReadyMs >= kBootReadyHoldMs)
+        {
+            // Hold over: leave the checklist for the normal screen.
+            g_booting = false;
+            g_display.markFlightsUpdated();
+        }
+        if (g_booting)
+            drawBoot();
+        else
+            g_display.displayFlights(g_lastFlights);
     }
 
     // The radar countdowns: the web card and the radar-with-info sweep hand.

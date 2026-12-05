@@ -326,16 +326,82 @@ static void showNoFlights(Hub75Display &d, const char *mode, const std::vector<S
 static std::vector<Scene> buildScenes()
 {
     std::vector<Scene> s;
-    s.push_back({"splash", "Splash screen (displaySplash)", P128x64, [](Hub75Display &d)
-                 { d.displaySplash(); }});
+    s.push_back({"splash", "Splash screen at boot, with the fork and version", P128x64, [](Hub75Display &d)
+                 { d.displaySplash("ch0gan fork v1.0.1"); }});
+    s.push_back({"splash-128x32", "Splash screen on a 128x32 panel (no room for the bottom line)", P128x32, [](Hub75Display &d)
+                 { d.displaySplash("ch0gan fork v1.0.1"); }});
     s.push_back({"splash-small", "Splash screen on a 64x32 panel", P64x32, [](Hub75Display &d)
-                 { d.displaySplash(); }});
+                 { d.displaySplash("ch0gan fork v1.0.1"); }});
     s.push_back({"loading", "Loading screen (showLoading)", P128x64, [](Hub75Display &d)
                  { d.showLoading(); }});
     s.push_back({"message-wifi", "Status message: WiFi OK and the IP address", P128x64, [](Hub75Display &d)
                  { d.displayMessage("WiFi OK\n192.168.1.42"); }});
     s.push_back({"message-setup", "Status message: setup access point", P128x64, [](Hub75Display &d)
                  { d.displayMessage("Setup: FlightWall-Setup\n192.168.4.1"); }});
+
+    // Boot checklist (displayBoot): the states main.cpp's drawBoot() produces.
+    using BL = Hub75Display::BootLine;
+    s.push_back({"boot-wifi", "Boot: joining WiFi", P128x64, [](Hub75Display &d)
+                 {
+                     BL l[3];
+                     l[0] = {BL::Working, "Robot Jail"};
+                     d.displayBoot("1.0.1", l, "", false);
+                 }});
+    s.push_back({"boot-clock", "Boot: WiFi connected, setting the clock", P128x64, [](Hub75Display &d)
+                 {
+                     BL l[3];
+                     l[0] = {BL::Done, "-56 dBm"};
+                     l[1] = {BL::Working, ""};
+                     d.displayBoot("1.0.1", l, "192.168.40.197", false);
+                 }});
+    s.push_back({"boot-flights", "Boot: first flight check", P128x64, [](Hub75Display &d)
+                 {
+                     BL l[3];
+                     l[0] = {BL::Done, "-56 dBm"};
+                     l[1] = {BL::Done, "10:42 AM"};
+                     l[2] = {BL::Working, "FR24"};
+                     d.displayBoot("1.0.1", l, "192.168.40.197", false);
+                 }});
+    s.push_back({"boot-ready", "Boot: first flight check succeeded; held for 1 s", P128x64, [](Hub75Display &d)
+                 {
+                     BL l[3];
+                     l[0] = {BL::Done, "-56 dBm"};
+                     l[1] = {BL::Done, "10:42 AM"};
+                     l[2] = {BL::Done, "3 found"};
+                     d.displayBoot("1.0.1", l, "192.168.40.197", false);
+                 }});
+    s.push_back({"boot-failed", "Boot: flight check failed, retrying", P128x64, [](Hub75Display &d)
+                 {
+                     BL l[3];
+                     l[0] = {BL::Done, "-56 dBm"};
+                     l[1] = {BL::Done, "10:42 AM"};
+                     l[2] = {BL::Failed, "retry 2"};
+                     d.displayBoot("1.0.1", l, "FR24 didn't answer", true);
+                 }});
+    s.push_back({"boot-noclock", "Boot: clock not set after 10 s; the flight check runs anyway", P128x64, [](Hub75Display &d)
+                 {
+                     BL l[3];
+                     l[0] = {BL::Done, "-56 dBm"};
+                     l[1] = {BL::Waiting, "syncing"};
+                     l[2] = {BL::Working, "FR24"};
+                     d.displayBoot("1.0.1", l, "192.168.40.197", false);
+                 }});
+    s.push_back({"boot-128x32", "Boot: first flight check on a 128x32 panel", P128x32, [](Hub75Display &d)
+                 {
+                     BL l[3];
+                     l[0] = {BL::Done, "-56 dBm"};
+                     l[1] = {BL::Done, "10:42 AM"};
+                     l[2] = {BL::Working, "FR24"};
+                     d.displayBoot("1.0.1", l, "192.168.40.197", false);
+                 }});
+    s.push_back({"boot-64x32", "Boot: first flight check on a 64x32 panel", P64x32, [](Hub75Display &d)
+                 {
+                     BL l[3];
+                     l[0] = {BL::Done, "-56 dBm"};
+                     l[1] = {BL::Done, "10:42 AM"};
+                     l[2] = {BL::Working, "FR24"};
+                     d.displayBoot("1.0.1", l, "192.168.40.197", false);
+                 }});
 
     s.push_back({"card-mini", "Mini card, 128x64 (default settings)", P128x64, [](Hub75Display &d)
                  { showCard(d, unitedFlight()); }});
@@ -390,6 +456,14 @@ static std::vector<Scene> buildScenes()
                  { d.setFetchTiming(0, 100000, 30000); showNoFlights(d, "radarinfo", nearbySky(), 124000); }});
     s.push_back({"noflights-radarinfo-checking", "No flights: radar with info panel, check running (sweep at north)", P128x64, [](Hub75Display &d)
                  { d.setFetchTiming(1, 100000, 30000); showNoFlights(d, "radarinfo", nearbySky(), 131000); }});
+    s.push_back({"noflights-radarinfo-busy", "No flights: radar with info panel, 12 aircraft (count wraps)", P128x64, [](Hub75Display &d)
+                 {
+                     std::vector<StateVector> sky = nearbySky();
+                     for (int i = 0; i < 6; i++)
+                         sky.push_back(aircraftAt(("N" + std::to_string(100 + i)).c_str(), 5.0 + i * 0.7, 30 + i * 55, 90));
+                     d.setFetchTiming(0, 100000, 30000);
+                     showNoFlights(d, "radarinfo", sky, 106000);
+                 }});
     s.push_back({"noflights-radarinfo-empty", "No flights: radar with info panel, empty sky", P128x64, [](Hub75Display &d)
                  { d.setFetchTiming(0, 100000, 30000); showNoFlights(d, "radarinfo", {}, 115000); }});
     s.push_back({"noflights-radarwide", "No flights: radar scaled to the panel width", P128x64, [](Hub75Display &d)
