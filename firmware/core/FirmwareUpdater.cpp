@@ -64,8 +64,10 @@ namespace
     String g_relLatest, g_relNotes, g_relUrl, g_relSha256, g_relSig, g_relError;
     uint32_t g_relSize = 0;
     time_t g_relLastCheck = 0;           // Unix time of the last finished check, or 0
-    unsigned long g_relNextCheckMs = 120000UL; // first check ~2 minutes after boot
+    volatile unsigned long g_relNextCheckMs = 120000UL; // first check ~2 minutes after boot; the task sets it on a failed check
     unsigned long g_relLastAutoMs = 0;
+    volatile bool g_relInstallAuto = false; // the queued install came from the nightly window
+    const unsigned long kRelCheckRetryMs = 10UL * 60UL * 1000UL;
 
     void lockRel()
     {
@@ -141,6 +143,105 @@ namespace
         }
         prefs.end();
     }
+
+    // ---- The last GitHub install attempt, kept across restarts ----
+    //
+    // Written after an overnight install of 1.0.3 rolled back on December 6,
+    // 2026 and left no trace: the new image never reached WiFi, restarted from
+    // the setup AP after 10 minutes, and the bootloader went back to 1.0.1.
+    // Only the clock log's restart times showed it had happened at all.
+    //
+    // NVS "fwmeta": att_state, att_ver (the version installed), att_at (Unix
+    // time of the attempt), att_auto (nightly or by hand), att_why (detail).
+    enum AttemptState : uint8_t
+    {
+        AttNone = 0,
+        AttRestarting = 1, // downloaded and verified; restarting into att_ver
+        AttOnline = 2,     // att_ver is running and reached WiFi, not yet validated
+        AttInstalled = 3,  // att_ver validated itself
+        AttFailed = 4,     // download or verification failed; still on the old image
+        AttRolledBack = 5, // att_ver restarted before validating; back on the old image
+    };
+
+    uint8_t attemptState()
+    {
+        Preferences prefs;
+        if (!prefs.begin("fwmeta", true))
+            return AttNone;
+        const uint8_t st = prefs.getUChar("att_state", AttNone);
+        prefs.end();
+        return st;
+    }
+
+    void recordAttempt(uint8_t state, const String &version, bool isAuto, const String &why)
+    {
+        Preferences prefs;
+        if (!prefs.begin("fwmeta", false))
+            return;
+        prefs.putUChar("att_state", state);
+        prefs.putString("att_ver", version);
+        const time_t now = time(nullptr);
+        prefs.putULong("att_at", now >= 1700000000 ? (uint32_t)now : 0);
+        prefs.putBool("att_auto", isAuto);
+        prefs.putString("att_why", why);
+        prefs.end();
+    }
+
+    // Changes only the state (and detail), keeping the version and time of
+    // the attempt.
+    void updateAttempt(uint8_t state, const char *why)
+    {
+        Preferences prefs;
+        if (!prefs.begin("fwmeta", false))
+            return;
+        prefs.putUChar("att_state", state);
+        if (why)
+            prefs.putString("att_why", why);
+        prefs.end();
+    }
+
+    String attemptVersion()
+    {
+        Preferences prefs;
+        if (!prefs.begin("fwmeta", true))
+            return "";
+        const String v = prefs.getString("att_ver", "");
+        prefs.end();
+        return v;
+    }
+
+    // Once per boot, from the first releaseLoop() call. An attempt still
+    // marked restarting or online means the device restarted since; if this
+    // image isn't the one installed, the bootloader rolled back.
+    void reconcileAttemptAtBoot()
+    {
+        const uint8_t st = attemptState();
+        if (st != AttRestarting && st != AttOnline)
+            return;
+        if (FirmwareUpdater::compareVersions(FW_VERSION, attemptVersion().c_str()) == 0)
+            return; // the new image is running; validation or rollback is still ahead
+        updateAttempt(AttRolledBack, st == AttRestarting
+                                         ? "it never connected to WiFi"
+                                         : "it connected, but no flight check succeeded");
+        Serial.println("[update] the last GitHub install rolled back");
+    }
+
+    // True if a nightly install of `version` already ended in a rollback
+    // within the last 20 hours: one automatic try per version per night, so a
+    // release that can't start doesn't install and roll back until 5 AM.
+    bool autoTriedTonight(const String &version)
+    {
+        Preferences prefs;
+        if (!prefs.begin("fwmeta", true))
+            return false;
+        const uint8_t st = prefs.getUChar("att_state", AttNone);
+        const String v = prefs.getString("att_ver", "");
+        const uint32_t at = prefs.getULong("att_at", 0);
+        prefs.end();
+        const time_t now = time(nullptr);
+        return st == AttRolledBack && v == version && at != 0 && now >= (time_t)at &&
+               now - (time_t)at < 20L * 3600L;
+    }
 }
 
 namespace FirmwareUpdater
@@ -180,6 +281,10 @@ namespace FirmwareUpdater
         {
             Serial.println("[ota] running image marked valid; rollback cancelled");
             recordInstallDate(true);
+            const uint8_t st = attemptState();
+            if ((st == AttRestarting || st == AttOnline) &&
+                compareVersions(FW_VERSION, attemptVersion().c_str()) == 0)
+                updateAttempt(AttInstalled, "");
         }
         else
             Serial.println("[ota] could not mark the image valid -- it will roll back");
@@ -438,7 +543,13 @@ namespace
         const bool install = arg != nullptr;
         if (!install)
         {
-            setRelError(fetchManifest());
+            const String err = fetchManifest();
+            setRelError(err);
+            // A failed check retries in 10 minutes rather than 6 hours, so
+            // one bad moment can't leave a release unseen through the whole
+            // 3-5 AM install window.
+            if (err.length())
+                g_relNextCheckMs = millis() + kRelCheckRetryMs;
         }
         else
         {
@@ -449,6 +560,7 @@ namespace
             Serial.printf("[update] installing %s from %s\n", ver.c_str(), url.c_str());
             const String err = downloadAndInstall(url, size, sha, sig);
             setRelError(err);
+            recordAttempt(err.isEmpty() ? AttRestarting : AttFailed, ver, g_relInstallAuto, err);
             if (err.isEmpty())
             {
                 g_relProgress = 100;
@@ -533,6 +645,20 @@ namespace FirmwareUpdater
 
     void releaseLoop(bool networkUp, bool fetchIdle, bool autoUpdate, int localHour)
     {
+        static bool s_reconciled = false, s_notedOnline = false;
+        if (!s_reconciled)
+        {
+            s_reconciled = true;
+            reconcileAttemptAtBoot();
+        }
+        if (networkUp && !s_notedOnline)
+        {
+            s_notedOnline = true;
+            if (attemptState() == AttRestarting &&
+                compareVersions(FW_VERSION, attemptVersion().c_str()) == 0)
+                updateAttempt(AttOnline, nullptr);
+        }
+
         const unsigned long now = millis();
         if (networkUp && !g_relTaskRunning && (long)(now - g_relNextCheckMs) >= 0)
         {
@@ -546,8 +672,17 @@ namespace FirmwareUpdater
             localHour >= 3 && localHour < 5 && now - g_relLastAutoMs > 600000UL)
         {
             g_relLastAutoMs = now;
-            String ignored;
-            installRelease(ignored);
+            lockRel();
+            const String latest = g_relLatest;
+            unlockRel();
+            if (autoTriedTonight(latest))
+                Serial.printf("[update] %s rolled back earlier tonight; not retrying until tomorrow\n", latest.c_str());
+            else
+            {
+                String ignored;
+                if (installRelease(ignored))
+                    g_relInstallAuto = true;
+            }
         }
 
         if (!networkUp || !fetchIdle || g_relTaskRunning || localUploadActive)
@@ -583,6 +718,7 @@ namespace FirmwareUpdater
             return false;
         }
         g_relInstallQueued = true;
+        g_relInstallAuto = false; // releaseLoop() sets it after a nightly call
         return true;
     }
 
@@ -627,5 +763,23 @@ namespace FirmwareUpdater
         o["installing"] = (bool)(g_relInstalling || g_relInstallQueued);
         o["progress"] = releaseProgress();
         o["auto"] = autoUpdate;
+
+        // The last install attempt, for the Firmware Update card.
+        Preferences prefs;
+        if (prefs.begin("fwmeta", true))
+        {
+            const uint8_t st = prefs.getUChar("att_state", AttNone);
+            if (st != AttNone)
+            {
+                static const char *const kNames[] = {"", "restarting", "online", "installed", "failed", "rolled back"};
+                JsonObject a = o["lastAttempt"].to<JsonObject>();
+                a["version"] = prefs.getString("att_ver", "");
+                a["at"] = prefs.getULong("att_at", 0);
+                a["auto"] = prefs.getBool("att_auto", false);
+                a["result"] = st < sizeof(kNames) / sizeof(kNames[0]) ? kNames[st] : "";
+                a["detail"] = prefs.getString("att_why", "");
+            }
+            prefs.end();
+        }
     }
 }

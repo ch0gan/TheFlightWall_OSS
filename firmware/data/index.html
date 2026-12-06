@@ -481,6 +481,7 @@
       <div class="upd-row"><div id="updVersion" class="upd-ver">Installed <b>…</b></div><span id="updPill" class="pill" aria-live="polite"></span></div>
       <div id="updProgress" class="upd-prog" hidden><i id="updProgressBar"></i></div>
       <div id="updNote" class="upd-note"></div>
+      <div id="updLast" class="upd-note err" hidden></div>
       <div id="updButtons" class="bar" style="margin-top:10px">
         <button id="updInstall" onclick="installUpdate()" hidden>Install</button>
         <button id="updCheck" class="ghost" onclick="checkUpdate()">Check now</button>
@@ -1497,6 +1498,17 @@ async function scanWifi(){
       inst.hidden=true;
     }
     chk.disabled=!!u.checking;
+    // The last install that didn't work, kept by the wall across restarts.
+    const a=u.lastAttempt, last=$('updLast');
+    last.hidden=!a||u.installing||!(a.result==='failed'||a.result==='rolled back');
+    if(!last.hidden){
+      const when=a.at>1700000000 ? new Date(a.at*1000).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : '';
+      const how=a.auto?'Nightly install':'Install';
+      const what=a.result==='rolled back'
+        ? `${how} of ${a.version}${when?` on ${when}`:''} rolled back: ${a.detail||'the new firmware restarted before it was ready'}. The wall went back to ${u.current}.`
+        : `${how} of ${a.version}${when?` on ${when}`:''} failed: ${a.detail||'unknown error'}.`;
+      last.textContent=what+(a.auto&&a.result==='rolled back'?' It tries again the next night.':'');
+    }
     // Poll faster while something is happening, so progress moves smoothly.
     clearTimeout(updPollTimer);
     if(u.installing||u.checking) updPollTimer=setTimeout(loadStatus,1000);

@@ -13,8 +13,8 @@ self-contained tasks. Project specifics:
   `-AddDir ../../ScoreBoard` to let Copilot read the ScoreBoard project.
 - Keep with Claude: firmware changes to display timing, WiFi, OTA, or fetch
   logic.
-- After review, the owner tests and replies **keep** or **undo**, as for
-  any other change.
+- After review, the owner tests Copilot's work and commits it if it works,
+  as for any other change.
 
 Transcripts from before the shared skill existed are in
 `tools/copilot/logs/`, which git ignores.

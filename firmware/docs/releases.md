@@ -12,6 +12,10 @@ FlightWall can install firmware updates from this repository's GitHub releases. 
 
 While the panel is dark, an update doesn't turn it on, so a nightly install doesn't light the room. The web page shows the progress.
 
+If a check fails, the wall tries again in 10 minutes instead of waiting 6 hours. The wall saves the result of its last install. If an install fails, or the new firmware rolls back, the **Firmware Update** card says so, for example: "Nightly install of 1.0.3 on Dec 6, 3:00 AM rolled back: it never connected to WiFi." After a rollback, the wall doesn't install that version again until the next night. You can still install it by hand with **Install**.
+
+The manifest address is built into the firmware (`FW_UPDATE_MANIFEST_URL` in `core/FirmwareUpdater.cpp`), not a setting. On December 5, 2026, the owner chose to keep it that way rather than add a settings field like ScoreBoard's: a field could be mistyped, which quietly stops updates, and the web page has no password. To move the releases, publish one last release from the old address with the new address built in.
+
 | Board | Release build | Updates over WiFi |
 |---|---|---|
 | ESP32-S3 DevKit N16R8 (`esp32s3`) | Yes | Yes |
