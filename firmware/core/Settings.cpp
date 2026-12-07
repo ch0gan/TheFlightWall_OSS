@@ -300,6 +300,7 @@ String Settings::serialize(bool redactSecrets) const
     lay["showProgressBar"] = layout.showProgressBar;
     lay["flightNumberOverVr"] = layout.flightNumberOverVr;
     lay["noFlightsMode"] = layout.noFlightsMode;
+    lay["radarSweep"] = layout.radarSweep;
 
     JsonObject filt = doc.createNestedObject("filters");
     filt["minAltitudeFt"] = filters.minAltitudeFt;
@@ -532,6 +533,7 @@ bool Settings::fromJson(const String &in)
         layout.flightNumberOverVr = lay["flightNumberOverVr"] | layout.flightNumberOverVr;
         if (lay.containsKey("noFlightsMode"))
             layout.noFlightsMode = lay["noFlightsMode"].as<String>();
+        layout.radarSweep = lay["radarSweep"] | layout.radarSweep;
     }
 
     if (doc.containsKey("filters"))

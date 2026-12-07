@@ -144,6 +144,8 @@ These ideas were assessed on December 3, 2026, and aren't built.
 - **Risks:** a few extra requests to FR24, which is an unofficial feed that limits request rates. Aircraft that turn make the estimate wrong, so some early checks find nothing.
 - **Size:** a pure helper in `utils/FetchCadence.h` (about 40 lines) with 6 to 8 host tests, plus about 10 lines in `src/main.cpp` and `core/FlightDataFetcher.cpp` to pass the earliest estimate along.
 
+**Keep the web radar in step with the panel.** Reported on December 6, 2026: the web page can feel slow, and the **Area radar** card shows aircraft at least one flight check behind the LED panel. Not investigated yet. Places to start: how often the page polls `/api/radar`, and whether the device answers web requests while a flight check runs.
+
 ### Full-panel radar when there are no flights
 
 The **When no flights** setting, under **Display**, has four radar screens. They draw the aircraft that the device knows about outside the display radius, so an empty wall still shows the traffic around it.

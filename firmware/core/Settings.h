@@ -108,6 +108,9 @@ struct DisplayLayout
     //   or a full-panel radar: "radar" (centered), "radarinfo" (scope + text panel),
     //   "radarwide" (scaled to the panel width), "radarzoom" (zoomed, rim ticks)
     String noFlightsMode = "clockfact";
+    // The sweep hand on the "radarinfo" screen, which turns once per fetch
+    // interval. Some people find the motion distracting.
+    bool radarSweep = true;
 };
 
 struct AircraftFilters

@@ -464,6 +464,12 @@ static std::vector<Scene> buildScenes()
                      d.setFetchTiming(0, 100000, 30000);
                      showNoFlights(d, "radarinfo", sky, 106000);
                  }});
+    s.push_back({"noflights-radarinfo-nosweep", "No flights: radar with info panel, sweep hand turned off", P128x64, [](Hub75Display &d)
+                 {
+                     g_settings.layout.radarSweep = false;
+                     d.setFetchTiming(0, 100000, 30000);
+                     showNoFlights(d, "radarinfo", nearbySky(), 106000);
+                 }});
     s.push_back({"noflights-radarinfo-empty", "No flights: radar with info panel, empty sky", P128x64, [](Hub75Display &d)
                  { d.setFetchTiming(0, 100000, 30000); showNoFlights(d, "radarinfo", {}, 115000); }});
     s.push_back({"noflights-radarwide", "No flights: radar scaled to the panel width", P128x64, [](Hub75Display &d)
@@ -476,6 +482,19 @@ static std::vector<Scene> buildScenes()
                      sky.push_back(aircraftAt("AFR22", 16.0, 160, 330));
                      sky.push_back(aircraftAt("DLH401", 18.5, 300, 45));
                      showNoFlights(d, "radarzoom", sky);
+                 }});
+
+    s.push_back({"noflights-radarinfo-nm", "No flights: radar with info panel, nm, 12 aircraft in a 7.5nm watch radius (count wraps)", P128x64, [](Hub75Display &d)
+                 {
+                     g_settings.distanceUnit = "nm";
+                     g_settings.positionSource = PositionSource::FlightRadar24;
+                     g_settings.radiusKm = 5.556;
+                     g_settings.fr24WatchRadiusKm = 13.89;
+                     std::vector<StateVector> sky = nearbySky();
+                     for (int i = 0; i < 6; i++)
+                         sky.push_back(aircraftAt(("N" + std::to_string(100 + i)).c_str(), 5.0 + i * 0.7, 30 + i * 55, 90));
+                     d.setFetchTiming(0, 100000, 30000);
+                     showNoFlights(d, "radarinfo", sky, 106000);
                  }});
 
     s.push_back({"toast", "Toast over a Mini card (showToast)", P128x64, [](Hub75Display &d)

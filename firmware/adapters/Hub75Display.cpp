@@ -1349,7 +1349,7 @@ Hub75Display::NoFlightsFrame Hub75Display::noFlightsFrame() const
         }
         // The info layout's sweep hand moves between fetches, so each sweep
         // step is its own frame. 1440 keeps it clear of the minute of day.
-        if (f.radarStyle == RadarInfo)
+        if (f.radarStyle == RadarInfo && g_settings.layout.radarSweep)
             f.key += 1440L * (sweepStep() + 1);
         return f;
     }
@@ -1615,7 +1615,7 @@ void Hub75Display::drawRadarScreen(uint8_t style)
     // Radar-with-info only: a sweep hand that turns once per fetch interval
     // and reaches north when the next flight check is due. Drawn before the
     // aircraft so it never hides one. A short fading trail follows it.
-    const int sweep = style == RadarInfo ? sweepStep() : -1;
+    const int sweep = style == RadarInfo && g_settings.layout.radarSweep ? sweepStep() : -1;
     if (sweep >= 0)
     {
         const double deg = (sweep + 1) * (360.0 / kSweepSteps);
@@ -1666,34 +1666,22 @@ void Hub75Display::drawRadarScreen(uint8_t style)
         const int cols = (W - tx) / 6;
         if (radarClock(clockBuf, sizeof(clockBuf), true))
             drawTextLine(tx, 1, truncateToColumns(String(clockBuf), cols), text);
+        {
+            // "12 found" / "in 10nm": how many aircraft the radar shows (the
+            // same words as the startup checklist), and the radius of its outer
+            // ring. Always two lines, split before "in", so the break doesn't
+            // move as the number changes; one line wouldn't fit the 10
+            // columns anyway. In the aircraft's green so it reads as a
+            // different field from the gray "Nearest", and two pixels higher
+            // than a single line so it doesn't touch "Nearest" at y=30.
+            // Chosen by the owner on December 6, 2026.
+            const uint16_t countColor = rgb565(g_settings.radarAircraftColorR, g_settings.radarAircraftColorG,
+                                               g_settings.radarAircraftColorB);
+            drawTextLine(tx, 12, truncateToColumns(String((unsigned)blips.size()) + " found", cols), countColor);
+            drawTextLine(tx, 20, truncateToColumns(String("in ") + miniDistance(fullKm), cols), countColor);
+        }
         if (nearest == SIZE_MAX)
-        {
-            // "No aircraft" is 11 characters and the panel beside a 128x64
-            // scope fits 10, so it showed as "No air...". Same wording as
-            // the populated case instead.
-            drawTextLine(tx, 14, truncateToColumns(String("0 in range"), cols), dim);
             break;
-        }
-        {
-            // "12 in range" is 11 characters and the panel beside a 128x64
-            // scope fits 10. Wrap at the last space that fits, into the empty
-            // row above "Nearest", rather than cutting it to "12 in r...".
-            const String inRange = String((unsigned)blips.size()) + " in range";
-            int sp = -1;
-            if ((int)inRange.length() > cols)
-                for (int i = 0; i <= cols && i < (int)inRange.length(); i++)
-                    if (inRange[i] == ' ')
-                        sp = i;
-            if (sp > 0)
-            {
-                // Two pixels higher than one line, so "range" doesn't touch
-                // "Nearest" at y=30.
-                drawTextLine(tx, 12, inRange.substring(0, sp), dim);
-                drawTextLine(tx, 20, truncateToColumns(inRange.substring(sp + 1), cols), dim);
-            }
-            else
-                drawTextLine(tx, 14, truncateToColumns(inRange, cols), dim);
-        }
         drawTextLine(tx, 30, truncateToColumns(String("Nearest"), cols), dim);
         const StateVector &s = *blips[nearest].s;
         const String ident = s.callsign.length()       ? s.callsign

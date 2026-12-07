@@ -268,7 +268,7 @@
       <small class="help">Seconds per flight is how long each card holds the panel before the carousel moves on. How many flights it cycles through is <b>Max flights</b>, under Advanced.</small>
       <div class="row">
         <div><label>When no flights</label>
-          <select id="noFlightsMode">
+          <select id="noFlightsMode" onchange="toggleRadarSweep()">
             <option value="dots">Dots (...)</option>
             <option value="blank">Blank</option>
             <option value="clock">Clock</option>
@@ -279,6 +279,7 @@
             <option value="radarwide">Radar — full width</option>
             <option value="radarzoom">Radar — zoomed</option>
           </select>
+          <span id="radarSweepRow" class="check" hidden><input type="checkbox" id="radarSweep"><label for="radarSweep">Sweep hand (turns once per check, points north when the next check is due)</label></span>
         </div>
       </div>
       <small class="help">The radar screens show the aircraft the wall knows about outside the display radius. Under Flightradar24 they reach out to the FR24 watch radius; other sources only fetch the display radius, so the scope is mostly empty there. <b>Full width</b> fills the panel but cuts off aircraft far to the north and south. <b>Zoomed</b> shows 60% of the range and marks farther aircraft with an amber tick on the rim. Colors and aircraft shape come from <b>LED Radar</b>, later in this section; the nearest aircraft uses the active-aircraft color.</small>
@@ -1191,6 +1192,9 @@ function setPanel(x,y,chain){
   toast(`Panel set to ${x*chain}×${y} — metric fields enabled. Save + Restart to apply`);
 }
 
+// The sweep hand exists only on the radar-with-info screen, so its checkbox
+// shows only while that screen is chosen.
+function toggleRadarSweep(){ $('radarSweepRow').hidden=$('noFlightsMode').value!=='radarinfo'; }
 function toggleMode(){
   const flights = $('mode').value === 'flights';
   $('flightsBox').classList.toggle('hide', !flights);
@@ -1272,6 +1276,8 @@ async function loadSettings(){
   for (const k of ['showLogo','showAirlineFlight','showRoute','showDistance','showRadar','showProgressBar','showAircraft','showAltitude','showSpeed','showHeading','showVerticalRate','flightNumberOverVr'])
     $(k).checked = !!s.layout[k];
   selectValue('noFlightsMode', s.layout.noFlightsMode || 'dots', 'Stored');
+  $('radarSweep').checked = s.layout.radarSweep !== false;
+  toggleRadarSweep();
 
   $('minAltitudeFt').value = s.filters.minAltitudeFt;
   $('maxAltitudeFt').value = s.filters.maxAltitudeFt;
@@ -1365,7 +1371,7 @@ function collect(){
       maxFlights:+$('maxFlights').value, cycleSeconds:+$('cycleSeconds').value,
       fetchIntervalSeconds:+$('fetchIntervalSeconds').value
     },
-    layout:Object.assign(Object.fromEntries(['showLogo','showAirlineFlight','showRoute','showDistance','showRadar','showProgressBar','showAircraft','showAltitude','showSpeed','showHeading','showVerticalRate','flightNumberOverVr'].map(k=>[k,$(k).checked])), {noFlightsMode:$('noFlightsMode').value}),
+    layout:Object.assign(Object.fromEntries(['showLogo','showAirlineFlight','showRoute','showDistance','showRadar','showProgressBar','showAircraft','showAltitude','showSpeed','showHeading','showVerticalRate','flightNumberOverVr'].map(k=>[k,$(k).checked])), {noFlightsMode:$('noFlightsMode').value, radarSweep:$('radarSweep').checked}),
     filters:{
       minAltitudeFt:+$('minAltitudeFt').value, maxAltitudeFt:+$('maxAltitudeFt').value,
       excludeOnGround:$('excludeOnGround').checked,

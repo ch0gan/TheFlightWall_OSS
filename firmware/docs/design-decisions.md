@@ -4,6 +4,54 @@ This page records the design choices made for the LED panel and the web UI. Each
 
 The mockups of the options that weren't chosen aren't kept in git. The images here show the chosen design.
 
+## December 6, 2026: radar sweep setting
+
+**Question:** Where should the setting that turns off the radar's sweep hand go, for people who find the motion distracting?
+
+| Option | Summary |
+|---|---|
+| **A (chosen)** | A **Sweep hand** checkbox under **When no flights**, shown only while **Radar — with nearest aircraft** is selected |
+| B | A checkbox in the **LED Radar** section, always shown |
+| C | A second list entry, **Radar — with nearest aircraft, no sweep** |
+
+**How it works:**
+
+- The sweep hand appears only on the **Radar — with nearest aircraft** screen, so the checkbox appears only while that screen is chosen.
+- It's on by default, so walls that already show the sweep keep it.
+- With it off, the scope stays still, and the panel no longer redraws for each sweep step.
+- Stored as `layout.radarSweep` in the settings.
+
+**Files:** `data/index.html` (`radarSweep`, `toggleRadarSweep()`), `core/Settings.h` and `core/Settings.cpp` (`layout.radarSweep`), `adapters/Hub75Display.cpp` (the sweep and the redraw key), and `tools/preview/preview.cpp` (the `noflights-radarinfo-nosweep` scene).
+
+![The Sweep hand checkbox under When no flights, and hidden for another screen](design-decisions/2026-12-06-radar-sweep/web-setting.png)
+
+| Sweep on | Sweep off |
+|---|---|
+| ![Radar with the sweep hand](design-decisions/2026-12-06-radar-sweep/led-on.png) | ![Radar without the sweep hand](design-decisions/2026-12-06-radar-sweep/led-off.png) |
+
+## December 6, 2026: radar count with its radius
+
+**Question:** On the radar-with-info screen, how should the aircraft count say how big the area is, and stand apart from **Nearest**?
+
+| Option | Summary |
+|---|---|
+| **A (chosen, then reworded)** | "12 in 10nm", wrapped at the space when it doesn't fit |
+| B | "12 planes" / "in 10nm", always two lines |
+| C | "12 within" / "10nm", with the radius in bright white |
+
+**How it works:**
+
+- After testing A, the owner changed the wording to "12 found" / "in 10nm", to match the startup checklist's "12 found".
+- It's always two lines, split before "in", so the break doesn't move as the number changes. Each line fits the 10 characters beside a 128x64 scope, and the pair sits 2 pixels higher than a single line so it doesn't touch **Nearest**.
+- The radius is the radar's outer ring: the watch radius with Flightradar24, otherwise the display radius. It uses the **Distance unit** setting.
+- The count is in the aircraft color (green by default), so it reads as a different field from the gray **Nearest** label.
+
+**Files:** `adapters/Hub75Display.cpp` (the `RadarInfo` text) and `tools/preview/preview.cpp` (the `noflights-radarinfo-nm` scene).
+
+| Before | 6 found in 10km | 12 found in 7.5nm | No aircraft |
+|---|---|---|---|
+| ![Count without a radius](design-decisions/2026-12-06-radar-count/before.png) | ![6 found in 10km](design-decisions/2026-12-06-radar-count/found.png) | ![12 found in 7.5nm](design-decisions/2026-12-06-radar-count/wrapped.png) | ![0 found in 10km](design-decisions/2026-12-06-radar-count/empty.png) |
+
 ## December 4, 2026: Check now button on the radar card
 
 **Question:** Where should a button that starts a flight check right away go on the **Area radar** card?
